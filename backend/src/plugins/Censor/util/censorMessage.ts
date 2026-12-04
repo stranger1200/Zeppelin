@@ -4,15 +4,12 @@ import { SavedMessage } from "../../../data/entities/SavedMessage.js";
 import { resolveUser } from "../../../utils.js";
 import { getMessageDeleteLogType } from "../../Logs/util/getMessageDeleteLogType.js";
 import { LogsPlugin } from "../../Logs/LogsPlugin.js";
-import type { CensorSource } from "../../Logs/logFunctions/logCensor.js";
 import { CensorPluginType } from "../types.js";
 
 export async function censorMessage(
   pluginData: GuildPluginData<CensorPluginType>,
   savedMessage: SavedMessage,
   reason: string,
-  source?: CensorSource,
-  censoredText?: string,
 ) {
   pluginData.state.serverLogs.ignoreLog(getMessageDeleteLogType(savedMessage), savedMessage.id);
 
@@ -31,7 +28,5 @@ export async function censorMessage(
     channel,
     reason,
     message: savedMessage,
-    source,
-    censoredText,
   });
 }

@@ -65,8 +65,6 @@
   "MESSAGE_SPAM_DETECTED": "{timestamp} 🛑 {userMention(member)} spam detected in {channelMention(channel)}: {description} (more than {limit} in {interval}s)\n{archiveUrl}",
   "OTHER_SPAM_DETECTED": "{timestamp} 🛑 {userMention(member)} spam detected: {description} (more than {limit} in {interval}s)",
   "CENSOR": "{timestamp} 🛑 Censored message (`{message.id}`) from {userMention(user)} in {channelMention(channel)}: {reason}:\n```{messageText}```",
-  "CENSOR_FORWARD": "{timestamp} 🛑 Censored message (`{message.id}`) from {userMention(user)} in {channelMention(channel)}: {reason} (forwarded content):\n```{messageText}```",
-  "CENSOR_POLL": "{timestamp} 🛑 Censored message (`{message.id}`) from {userMention(user)} in {channelMention(channel)}: {reason} (poll):\n```{messageText}```",
 
   "AUTOMOD_STAFF_ALERT_ACTION": "{timestamp} 📋 Automod staff alert **{actionSummary}** by {userMention(mod)} — {userMention(user)} in {channelMention(channel)} — {reason}\nRule: **{ruleName}**",
 

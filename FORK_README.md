@@ -46,6 +46,12 @@ Interactive mod-channel alerts (embed + **Ban**, **Disregard**, **User Info**, *
 
 ---
 
+## Censor
+
+Censor is the same as upstream (deprecated there in favour of Automod). For forward and poll filtering use Automod, which logs **`AUTOMOD_FORWARD`** / **`AUTOMOD_POLL`**.
+
+---
+
 ## Logs: emoji and sticker detail on message deletes
 
 Richer delete logs for messages that used **custom emotes** or **stickers**, and dedicated handling for **sticker-only** deletes.

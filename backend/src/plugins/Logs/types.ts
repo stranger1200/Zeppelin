@@ -407,22 +407,6 @@ export const LogTypeData = z.object({
     messageText: z.string(),
   }),
 
-  [LogType.CENSOR_FORWARD]: z.object({
-    user: z.instanceof(TemplateSafeUser),
-    channel: z.instanceof(TemplateSafeChannel),
-    reason: z.string(),
-    message: z.instanceof(TemplateSafeSavedMessage),
-    messageText: z.string(),
-  }),
-
-  [LogType.CENSOR_POLL]: z.object({
-    user: z.instanceof(TemplateSafeUser),
-    channel: z.instanceof(TemplateSafeChannel),
-    reason: z.string(),
-    message: z.instanceof(TemplateSafeSavedMessage),
-    messageText: z.string(),
-  }),
-
   [LogType.AUTOMOD_STAFF_ALERT_ACTION]: z.object({
     mod: z.instanceof(TemplateSafeUser),
     user: z.instanceof(TemplateSafeUser),

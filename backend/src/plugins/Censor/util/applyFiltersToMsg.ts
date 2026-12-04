@@ -13,58 +13,10 @@ import {
   resolveMember,
   Snowflake,
 } from "../../../utils.js";
-import type { CensorSource } from "../../Logs/logFunctions/logCensor.js";
 import { CensorPluginType } from "../types.js";
 import { censorMessage } from "./censorMessage.js";
 
 type ManipulatedEmbedData = Partial<ISavedMessageEmbedData>;
-
-interface ContentSource {
-  text: string;
-  source: CensorSource;
-  label: string;
-}
-
-function buildContentSources(savedMessage: SavedMessage): ContentSource[] {
-  const sources: ContentSource[] = [];
-
-  let mainContent = savedMessage.data.content || "";
-  if (savedMessage.data.attachments) mainContent += " " + JSON.stringify(savedMessage.data.attachments);
-  if (savedMessage.data.embeds) {
-    const embeds = (savedMessage.data.embeds as ManipulatedEmbedData[]).map((e) => structuredClone(e));
-    for (const embed of embeds) {
-      if (embed.type === "video") delete embed.description;
-    }
-    mainContent += " " + JSON.stringify(embeds);
-  }
-  sources.push({ text: mainContent, source: "message", label: "message" });
-
-  if (savedMessage.data.message_snapshots?.length) {
-    for (const snap of savedMessage.data.message_snapshots) {
-      let snapText = "";
-      const m = snap.message;
-      if (m?.content) snapText += " " + m.content;
-      if (m?.embeds?.length) snapText += " " + JSON.stringify(m.embeds);
-      if (m?.attachments?.length) snapText += " " + JSON.stringify(m.attachments);
-      if (snapText) sources.push({ text: snapText.trim(), source: "forward", label: "forward" });
-    }
-  }
-
-  if (savedMessage.data.poll) {
-    const p = savedMessage.data.poll;
-    if (p.question?.text) {
-      sources.push({ text: p.question.text, source: "poll", label: "poll question" });
-    }
-    for (let i = 0; i < (p.answers ?? []).length; i++) {
-      const a = p.answers![i];
-      if (a?.text) {
-        sources.push({ text: a.text, source: "poll", label: `poll option ${i + 1}` });
-      }
-    }
-  }
-
-  return sources;
-}
 
 export async function applyFiltersToMsg(
   pluginData: GuildPluginData<CensorPluginType>,
@@ -72,50 +24,60 @@ export async function applyFiltersToMsg(
 ): Promise<boolean> {
   const member = await resolveMember(pluginData.client, pluginData.guild, savedMessage.user_id);
   const config = await pluginData.config.getMatchingConfig({ member, channelId: savedMessage.channel_id });
-  const contentSources = buildContentSources(savedMessage);
 
-  const findMatchingSource = (
-    predicate: (text: string) => boolean,
-  ): { source: ContentSource; index: number } | null => {
-    for (let i = 0; i < contentSources.length; i++) {
-      if (predicate(contentSources[i].text)) return { source: contentSources[i], index: i };
+  let messageContent = savedMessage.data.content || "";
+  if (savedMessage.data.attachments) messageContent += " " + JSON.stringify(savedMessage.data.attachments);
+  if (savedMessage.data.embeds) {
+    const embeds = (savedMessage.data.embeds as ManipulatedEmbedData[]).map((e) => structuredClone(e));
+    for (const embed of embeds) {
+      if (embed.type === "video") {
+        // Ignore video descriptions as they're not actually shown on the embed
+        delete embed.description;
+      }
     }
-    return null;
-  };
 
-  const censorWithSource = (reason: string, src: ContentSource) => {
-    const censoredText = src.source === "forward" || src.source === "poll" ? src.text : undefined;
-    censorMessage(pluginData, savedMessage, reason, src.source, censoredText);
-  };
+    messageContent += " " + JSON.stringify(embeds);
+  }
 
   // Filter zalgo
-  if (config.filter_zalgo) {
-    const match = findMatchingSource((text) => ZalgoRegex.test(text));
-    if (match) {
-      censorWithSource(`zalgo detected in ${match.source.label}`, match.source);
+  const filterZalgo = config.filter_zalgo;
+  if (filterZalgo) {
+    const result = ZalgoRegex.exec(messageContent);
+    if (result) {
+      censorMessage(pluginData, savedMessage, "zalgo detected");
       return true;
     }
   }
 
   // Filter invites
-  if (config.filter_invites) {
-    const allText = contentSources.map((s) => s.text).join(" ");
-    const inviteCodes = getInviteCodesInString(allText);
+  const filterInvites = config.filter_invites;
+  if (filterInvites) {
+    const inviteGuildWhitelist = config.invite_guild_whitelist;
+    const inviteGuildBlacklist = config.invite_guild_blacklist;
+    const inviteCodeWhitelist = config.invite_code_whitelist;
+    const inviteCodeBlacklist = config.invite_code_blacklist;
+    const allowGroupDMInvites = config.allow_group_dm_invites;
+
+    const inviteCodes = getInviteCodesInString(messageContent);
+
     const invites: Array<Invite | null> = await Promise.all(
       inviteCodes.map((code) => resolveInvite(pluginData.client, code)),
     );
-    for (let i = 0; i < invites.length; i++) {
-      const invite = invites[i];
+
+    for (const invite of invites) {
+      // Always filter unknown invites if invite filtering is enabled
       if (invite == null) {
         censorMessage(pluginData, savedMessage, `unknown invite not found in whitelist`);
         return true;
       }
-      if (!isGuildInvite(invite) && !config.allow_group_dm_invites) {
+
+      if (!isGuildInvite(invite) && !allowGroupDMInvites) {
         censorMessage(pluginData, savedMessage, `group dm invites are not allowed`);
         return true;
       }
+
       if (isGuildInvite(invite)) {
-        if (config.invite_guild_whitelist && !config.invite_guild_whitelist.includes(invite.guild!.id as Snowflake)) {
+        if (inviteGuildWhitelist && !inviteGuildWhitelist.includes(invite.guild!.id as Snowflake)) {
           censorMessage(
             pluginData,
             savedMessage,
@@ -123,7 +85,8 @@ export async function applyFiltersToMsg(
           );
           return true;
         }
-        if (config.invite_guild_blacklist?.includes(invite.guild!.id as Snowflake)) {
+
+        if (inviteGuildBlacklist && inviteGuildBlacklist.includes(invite.guild!.id as Snowflake)) {
           censorMessage(
             pluginData,
             savedMessage,
@@ -132,11 +95,13 @@ export async function applyFiltersToMsg(
           return true;
         }
       }
-      if (config.invite_code_whitelist && !config.invite_code_whitelist.includes(invite.code)) {
+
+      if (inviteCodeWhitelist && !inviteCodeWhitelist.includes(invite.code)) {
         censorMessage(pluginData, savedMessage, `invite code (\`${invite.code}\`) not found in whitelist`);
         return true;
       }
-      if (config.invite_code_blacklist?.includes(invite.code)) {
+
+      if (inviteCodeBlacklist && inviteCodeBlacklist.includes(invite.code)) {
         censorMessage(pluginData, savedMessage, `invite code (\`${invite.code}\`) found in blacklist`);
         return true;
       }
@@ -144,15 +109,19 @@ export async function applyFiltersToMsg(
   }
 
   // Filter domains
-  if (config.filter_domains) {
-    const allText = contentSources.map((s) => s.text).join(" ");
-    const urls = getUrlsInString(allText);
+  const filterDomains = config.filter_domains;
+  if (filterDomains) {
+    const domainWhitelist = config.domain_whitelist;
+    const domainBlacklist = config.domain_blacklist;
+
+    const urls = getUrlsInString(messageContent);
     for (const thisUrl of urls) {
-      if (config.domain_whitelist && !config.domain_whitelist.includes(thisUrl.hostname)) {
+      if (domainWhitelist && !domainWhitelist.includes(thisUrl.hostname)) {
         censorMessage(pluginData, savedMessage, `domain (\`${thisUrl.hostname}\`) not found in whitelist`);
         return true;
       }
-      if (config.domain_blacklist?.includes(thisUrl.hostname)) {
+
+      if (domainBlacklist && domainBlacklist.includes(thisUrl.hostname)) {
         censorMessage(pluginData, savedMessage, `domain (\`${thisUrl.hostname}\`) found in blacklist`);
         return true;
       }
@@ -160,46 +129,35 @@ export async function applyFiltersToMsg(
   }
 
   // Filter tokens
-  for (const token of config.blocked_tokens ?? []) {
-    const match = findMatchingSource((text) => text.toLowerCase().includes(token.toLowerCase()));
-    if (match) {
-      censorWithSource(`blocked token in ${match.source.label} (\`${token}\`) found`, match.source);
+  const blockedTokens = config.blocked_tokens || [];
+  for (const token of blockedTokens) {
+    if (messageContent.toLowerCase().includes(token.toLowerCase())) {
+      censorMessage(pluginData, savedMessage, `blocked token (\`${token}\`) found`);
       return true;
     }
   }
 
   // Filter words
-  for (const word of config.blocked_words ?? []) {
+  const blockedWords = config.blocked_words || [];
+  for (const word of blockedWords) {
     const regex = new RegExp(`\\b${escapeStringRegexp(word)}\\b`, "i");
-    const match = findMatchingSource((text) => regex.test(text));
-    if (match) {
-      censorWithSource(`blocked word in ${match.source.label} (\`${word}\`) found`, match.source);
+    if (regex.test(messageContent)) {
+      censorMessage(pluginData, savedMessage, `blocked word (\`${word}\`) found`);
       return true;
     }
   }
 
   // Filter regex
-  for (const pattern of config.blocked_regex ?? []) {
+  for (const pattern of config.blocked_regex || []) {
     const regex = inputPatternToRegExp(pattern);
-    for (const src of contentSources) {
-      const matches = await pluginData.state.regexRunner.exec(regex, src.text).catch(allowTimeout);
-      if (matches) {
-        censorWithSource(`blocked regex in ${src.label} (\`${regex.source}\`) found`, src);
-        return true;
-      }
-    }
-    // Also test raw content for regexes that use ^ and $
-    const rawContent = savedMessage.data.content || "";
-    if (rawContent) {
-      const matches = await pluginData.state.regexRunner.exec(regex, rawContent).catch(allowTimeout);
-      if (matches) {
-        censorWithSource(`blocked regex in message (\`${regex.source}\`) found`, {
-          text: rawContent,
-          source: "message",
-          label: "message",
-        });
-        return true;
-      }
+    // We're testing both the original content and content + attachments/embeds here so regexes that use ^ and $ still match the regular content properly
+    const matches =
+      (await pluginData.state.regexRunner.exec(regex, savedMessage.data.content).catch(allowTimeout)) ||
+      (await pluginData.state.regexRunner.exec(regex, messageContent).catch(allowTimeout));
+
+    if (matches) {
+      censorMessage(pluginData, savedMessage, `blocked regex (\`${regex.source}\`) found`);
+      return true;
     }
   }
 

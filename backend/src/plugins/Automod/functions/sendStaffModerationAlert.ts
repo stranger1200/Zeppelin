@@ -129,7 +129,8 @@ export async function sendStaffModerationAlert(
     try {
       await pluginData.state.staffAlerts.setMessageId(alertId, alertMessage.id);
     } catch (err) {
-      // Without a message id the alert counts as expired, so don't leave live-looking buttons
+      // Without a message id, clicks answer "still being posted" for about a minute and then treat the alert as
+      // expired (see loadActiveAlert); disable the buttons now so they don't look live in the meantime
       logger.warn(`Automod staff alert: failed to save message id for alert ${alertId}: ${err}`);
       await alertMessage.edit({ components: [createDisabledButtonRow(row)] }).catch(noop);
     }

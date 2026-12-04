@@ -39,6 +39,13 @@ import { AutomodPluginType, zAutomodConfig } from "./types.js";
 import { DebugAutomodCmd } from "./commands/DebugAutomodCmd.js";
 import { MessageSaverPlugin } from "../MessageSaver/MessageSaverPlugin.js";
 
+function clearStaffAlertPendingBans(state: AutomodPluginType["state"]): void {
+  for (const pending of state.staffAlertPendingBans.values()) {
+    clearTimeout(pending.timeout);
+  }
+  state.staffAlertPendingBans.clear();
+}
+
 export const AutomodPlugin = guildPlugin<AutomodPluginType>()({
   name: "automod",
 
@@ -187,10 +194,7 @@ export const AutomodPlugin = guildPlugin<AutomodPluginType>()({
 
     state.staffAlertCooldowns.clear();
 
-    for (const pending of state.staffAlertPendingBans.values()) {
-      clearTimeout(pending.timeout);
-    }
-    state.staffAlertPendingBans.clear();
+    clearStaffAlertPendingBans(state);
 
     discardRegExpRunner(`guild-${guild.id}`);
 
@@ -212,5 +216,11 @@ export const AutomodPlugin = guildPlugin<AutomodPluginType>()({
     if (state.onMessageUpdateFn) {
       state.savedMessages.events.off("update", state.onMessageUpdateFn);
     }
+  },
+
+  afterUnload(pluginData) {
+    // Vety runs beforeUnload before it stops event listeners, so an in-flight ban modal submit can still add a
+    // pending ban (and its timer) after the cleanup above
+    clearStaffAlertPendingBans(pluginData.state);
   },
 });

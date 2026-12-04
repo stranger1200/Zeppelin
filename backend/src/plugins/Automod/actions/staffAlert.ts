@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { breakDiscordInviteHostsInLogText, GuildInvite, isGuildInvite, zSnowflake } from "../../../utils.js";
+import {
+  breakDiscordInviteHostsInLogText,
+  GuildInvite,
+  isGuildInvite,
+  resolveInvite,
+  zSnowflake,
+} from "../../../utils.js";
 import { sendStaffModerationAlert } from "../functions/sendStaffModerationAlert.js";
 import { automodAction, type AutomodTriggerMatchResult } from "../helpers.js";
 
@@ -44,10 +50,17 @@ export const StaffAlertAction = automodAction({
       "Automod match";
     const reason = breakDiscordInviteHostsInLogText(reasonRaw);
 
-    const extra = (matchResult as AutomodTriggerMatchResult<{ invite?: GuildInvite }>).extra;
-    const matchedInvite = extra?.invite ?? null;
+    const extra = (matchResult as AutomodTriggerMatchResult<{ invite?: GuildInvite; code?: unknown }>).extra;
+    let matchedInvite: GuildInvite | null = extra?.invite ?? null;
 
     if (keywords.length > 0) {
+      // match_invites only resolves the invite for guild filters; for invite-code filter matches, resolve it here
+      // (cached) so the guild name can be checked. Only done when keywords are configured, to keep other rules fast.
+      if (!matchedInvite && typeof extra?.code === "string") {
+        const resolved = await resolveInvite(pluginData.client, extra.code);
+        if (resolved && isGuildInvite(resolved)) matchedInvite = resolved;
+      }
+
       if (!matchedInvite || !isGuildInvite(matchedInvite)) {
         setAutomodLogRuleLabel(labelWithoutPing);
         return;

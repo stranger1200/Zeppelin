@@ -9,7 +9,8 @@ export interface PollLogFormatConfig {
 
 /**
  * Poll question and formatted answers using the same poll_answer_* log options as message deletes.
- * Poll text is sanitized (mentions, backticks) since formats usually wrap it in inline code.
+ * Poll text is sanitized (mentions, backticks) since formats usually wrap it in inline code, and its URLs are made
+ * non-clickable (see `sanitizePollText`). URLs in the admin-configured format/prefix are only invite-broken.
  */
 export function getPollLogFieldsFromSavedMessage(
   message: SavedMessage,

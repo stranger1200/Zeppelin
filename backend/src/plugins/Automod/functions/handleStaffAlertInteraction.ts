@@ -65,9 +65,16 @@ const BAN_IN_PROGRESS_TEXT = "A ban from this alert is already in progress.";
 const EXPIRED_TEXT = "This alert has expired.";
 const CONFIRM_EXPIRED_TEXT = "This confirmation has expired. Click **Ban** on the alert again.";
 const ALERT_POSTING_TEXT = "This alert is still being posted; please try again in a moment.";
+const GENERIC_ERROR_TEXT = "An error occurred while handling this alert.";
 
 /** The alert row exists but its message id hasn't been saved yet (clicked right after posting). */
 const ALERT_POSTING = "posting";
+
+/**
+ * A row still without a message id after this long was never finished (saving the message id failed, or the bot
+ * stopped mid-post): treat it as expired instead of reporting "still being posted" until the alert expires.
+ */
+const ALERT_POSTING_GRACE_MS = 60_000;
 
 type StaffAlertPluginData = GuildPluginData<AutomodPluginType>;
 
@@ -93,6 +100,26 @@ function replyEphemeral(
     .reply({ content, flags: MessageFlags.Ephemeral })
     .then(noop)
     .catch((err) => handleInteractionError(context, err));
+}
+
+/** Ephemeral message after the interaction was acknowledged with `deferUpdate` (`editReply` would edit the alert). */
+function followUpEphemeral(
+  interaction: ButtonInteraction | ModalSubmitInteraction,
+  content: string,
+  context: string,
+): Promise<void> {
+  return interaction
+    .followUp({ content, flags: MessageFlags.Ephemeral })
+    .then(noop)
+    .catch((err) => handleInteractionError(context, err));
+}
+
+/** Last-resort error message for errors that escaped a handler, whether or not it was acknowledged yet. */
+function sendGenericErrorResponse(interaction: ButtonInteraction | ModalSubmitInteraction): Promise<void> {
+  if (interaction.deferred || interaction.replied) {
+    return followUpEphemeral(interaction, GENERIC_ERROR_TEXT, "error followUp");
+  }
+  return replyEphemeral(interaction, GENERIC_ERROR_TEXT, "error reply");
 }
 
 async function disableMessageButtons(message: Message): Promise<void> {
@@ -126,7 +153,8 @@ async function replyExpired(interaction: ButtonInteraction | ModalSubmitInteract
 /**
  * Loads an alert that can still be acted on, or `null` if it's missing (deleted by retention cleanup), expired,
  * or doesn't belong to the message the component is on. Returns {@link ALERT_POSTING} if the alert was clicked
- * before its message id was saved (it must not be treated as expired, or its buttons would be disabled).
+ * before its message id was saved (it must not be treated as expired, or its buttons would be disabled), unless
+ * the row is older than {@link ALERT_POSTING_GRACE_MS}: then saving the message id failed and it counts as expired.
  */
 async function loadActiveAlert(
   pluginData: StaffAlertPluginData,
@@ -135,7 +163,10 @@ async function loadActiveAlert(
 ): Promise<AutomodStaffAlert | typeof ALERT_POSTING | null> {
   const alert = await pluginData.state.staffAlerts.find(alertId);
   if (!alert || isAutomodStaffAlertExpired(alert)) return null;
-  if (alert.message_id == null) return ALERT_POSTING;
+  if (alert.message_id == null) {
+    const postingCutoff = moment.utc().subtract(ALERT_POSTING_GRACE_MS, "ms").format(DBDateFormat);
+    return alert.created_at <= postingCutoff ? null : ALERT_POSTING;
+  }
   if (alertMessageId != null && alert.message_id !== alertMessageId) return null;
   return alert;
 }
@@ -219,39 +250,44 @@ async function isAlreadyBanned(guild: Guild, userId: Snowflake): Promise<boolean
   }
 }
 
+/** Never throws or rejects: `getPlugin` throws synchronously once the plugin is unloaded. */
 function logStaffAlertAction(
   pluginData: StaffAlertPluginData,
   alert: AutomodStaffAlert,
   modId: string,
   actionSummary: string,
 ): Promise<void> {
-  // The messages table is purged long before alerts expire, so logs use the snapshot stored with the alert.
-  // Its content is wiped after 1 day (like the messages table), after which logs get an empty message body.
-  const savedMessage = Object.assign(new SavedMessage(), alert.saved_message, {
-    data: alert.message_data ?? {
-      author: { username: "", discriminator: "" },
-      content: "",
-      timestamp: moment.utc(alert.saved_message.posted_at, DBDateFormat).valueOf(),
-    },
-  });
-  return pluginData
-    .getPlugin(LogsPlugin)
-    .logAutomodStaffAlertAction({
-      modId,
-      savedMessage,
-      reason: alert.reason,
-      actionSummary,
-      ruleName: alert.rule_name,
+  return Promise.resolve()
+    .then(() => {
+      // The messages table is purged long before alerts expire, so logs use the snapshot stored with the alert.
+      // Its content is wiped after 1 day (like the messages table), after which logs get an empty message body.
+      const savedMessage = Object.assign(new SavedMessage(), alert.saved_message, {
+        data: alert.message_data ?? {
+          author: { username: "", discriminator: "" },
+          content: "",
+          timestamp: moment.utc(alert.saved_message.posted_at, DBDateFormat).valueOf(),
+        },
+      });
+      return pluginData.getPlugin(LogsPlugin).logAutomodStaffAlertAction({
+        modId,
+        savedMessage,
+        reason: alert.reason,
+        actionSummary,
+        ruleName: alert.rule_name,
+      });
     })
     .catch(noop);
 }
 
-/** Delete the alert message, or disable its buttons if it can't be deleted. */
+/**
+ * Delete the alert message, or disable its buttons if it can't be deleted.
+ * Returns `false` if neither worked (the alert message still looks unhandled).
+ */
 async function finishAlert(
   pluginData: StaffAlertPluginData,
   alert: AutomodStaffAlert,
   alertMessage: Message | null,
-): Promise<void> {
+): Promise<boolean> {
   let message = alertMessage;
   if (!message && alert.message_id) {
     const channel = await pluginData.guild.channels.fetch(alert.channel_id).catch(() => null);
@@ -259,14 +295,16 @@ async function finishAlert(
       message = await channel.messages.fetch(alert.message_id).catch(() => null);
     }
   }
-  if (!message) return;
+  if (!message) return false;
   const deleted = await message
     .delete()
     .then(() => true)
     .catch(() => false);
-  if (!deleted) {
-    await message.edit({ components: [createDisabledButtonRow(buildStaffAlertButtonRow(alert.id))] }).catch(noop);
-  }
+  if (deleted) return true;
+  return message
+    .edit({ components: [createDisabledButtonRow(buildStaffAlertButtonRow(alert.id))] })
+    .then(() => true)
+    .catch(() => false);
 }
 
 async function handleDisregard(
@@ -274,46 +312,72 @@ async function handleDisregard(
   interaction: ButtonInteraction,
   alertId: number,
 ): Promise<void> {
-  const alert = await loadActiveAlert(pluginData, alertId, interaction.message.id);
-  if (alert === ALERT_POSTING) {
-    await replyEphemeral(interaction, ALERT_POSTING_TEXT, "alert posting reply");
+  // Acknowledge before any DB/REST work: if the claim below committed after the 3s window, the alert would be
+  // handled while the moderator sees "interaction failed". If acknowledging fails, nothing is claimed.
+  try {
+    await interaction.deferUpdate();
+  } catch (err) {
+    handleInteractionError("disregard deferUpdate", err);
     return;
   }
-  if (!alert) {
-    await replyExpired(interaction);
-    return;
-  }
-  if (alert.handled_at) {
-    await replyEphemeral(interaction, ALREADY_HANDLED_TEXT, "disregard reply");
-    return;
-  }
-  if (isAutomodStaffAlertBanLockActive(alert)) {
-    await replyEphemeral(interaction, BAN_IN_PROGRESS_TEXT, "disregard reply");
+  // After deferUpdate, editReply would edit the alert message itself: refusals go in ephemeral follow-ups
+  const followUp = (content: string) => followUpEphemeral(interaction, content, "disregard followUp");
+
+  let alert: AutomodStaffAlert;
+  try {
+    const loaded = await loadActiveAlert(pluginData, alertId, interaction.message.id);
+    if (loaded === ALERT_POSTING) {
+      await followUp(ALERT_POSTING_TEXT);
+      return;
+    }
+    if (!loaded) {
+      await followUp(EXPIRED_TEXT);
+      await disableMessageButtons(interaction.message);
+      return;
+    }
+    alert = loaded;
+    if (alert.handled_at) {
+      await followUp(ALREADY_HANDLED_TEXT);
+      return;
+    }
+    if (isAutomodStaffAlertBanLockActive(alert)) {
+      await followUp(BAN_IN_PROGRESS_TEXT);
+      return;
+    }
+
+    const actor = await fetchInteractionActor(pluginData, interaction);
+    if (!actor) {
+      await followUp("Couldn't resolve you as a member of this server.");
+      return;
+    }
+    const canDisregard = await pluginData.getPlugin(ModActionsPlugin).hasBanPermission(actor, interaction.channelId);
+    if (!canDisregard) {
+      await followUp("You don't have permission to dismiss this alert.");
+      return;
+    }
+
+    // Atomic claim: fails if another moderator handled the alert or a ban is running
+    const staffAlerts = pluginData.state.staffAlerts;
+    const claimed = await staffAlerts.tryMarkHandled(alert.id, interaction.user.id, "disregard", false);
+    if (!claimed) {
+      await followUp(await getAlertUnavailableText(staffAlerts, alert.id));
+      return;
+    }
+  } catch (err) {
+    handleInteractionError("disregard", err);
+    await followUp("An error occurred while dismissing this alert.");
     return;
   }
 
-  const actor = await fetchInteractionActor(pluginData, interaction);
-  if (!actor) {
-    await replyEphemeral(interaction, "Couldn't resolve you as a member of this server.", "disregard reply");
-    return;
-  }
-  const canDisregard = await pluginData.getPlugin(ModActionsPlugin).hasBanPermission(actor, interaction.channelId);
-  if (!canDisregard) {
-    await replyEphemeral(interaction, "You don't have permission to dismiss this alert.", "disregard reply");
-    return;
-  }
-
-  // Atomic claim: fails if another moderator handled the alert or a ban is running
-  const staffAlerts = pluginData.state.staffAlerts;
-  const claimed = await staffAlerts.tryMarkHandled(alert.id, interaction.user.id, "disregard", false);
-  if (!claimed) {
-    await replyEphemeral(interaction, await getAlertUnavailableText(staffAlerts, alert.id), "disregard reply");
-    return;
-  }
-
-  await interaction.deferUpdate().catch((err) => handleInteractionError("disregard deferUpdate", err));
+  // Claimed: the alert message being deleted (or its buttons disabled) is the moderator's feedback
   await logStaffAlertAction(pluginData, alert, interaction.user.id, "Disregarded");
-  await finishAlert(pluginData, alert, interaction.message);
+  const finished = await finishAlert(pluginData, alert, interaction.message).catch((err) => {
+    logger.warn(`Automod staff alert: failed to finish alert ${alert.id}: ${err}`);
+    return false;
+  });
+  if (!finished) {
+    await followUp("Alert dismissed.");
+  }
 }
 
 async function handleUserInfo(
@@ -334,29 +398,37 @@ async function handleUserInfo(
       .then(noop)
       .catch((err) => handleInteractionError("userinfo editReply", err));
 
-  const alert = await loadActiveAlert(pluginData, alertId, interaction.message.id);
-  if (alert === ALERT_POSTING) {
-    await editUserInfoReply(ALERT_POSTING_TEXT);
-    return;
-  }
-  if (!alert) {
-    await editUserInfoReply(EXPIRED_TEXT);
-    await disableMessageButtons(interaction.message);
-    return;
-  }
+  let alert: AutomodStaffAlert;
+  try {
+    const loaded = await loadActiveAlert(pluginData, alertId, interaction.message.id);
+    if (loaded === ALERT_POSTING) {
+      await editUserInfoReply(ALERT_POSTING_TEXT);
+      return;
+    }
+    if (!loaded) {
+      await editUserInfoReply(EXPIRED_TEXT);
+      await disableMessageButtons(interaction.message);
+      return;
+    }
+    alert = loaded;
 
-  const actor = await fetchInteractionActor(pluginData, interaction);
-  if (!actor) {
-    await editUserInfoReply("Couldn't resolve you as a member of this server.");
-    return;
-  }
-  const utilityData = getGuildPluginDataByName(pluginData, "utility");
-  if (!utilityData) {
-    await editUserInfoReply("The utility plugin isn't available on this server.");
-    return;
-  }
-  if (!(await hasPermission(utilityData, "can_userinfo", { channel: interaction.channel, member: actor }))) {
-    await editUserInfoReply("You don't have permission to view user info.");
+    const actor = await fetchInteractionActor(pluginData, interaction);
+    if (!actor) {
+      await editUserInfoReply("Couldn't resolve you as a member of this server.");
+      return;
+    }
+    const utilityData = getGuildPluginDataByName(pluginData, "utility");
+    if (!utilityData) {
+      await editUserInfoReply("The utility plugin isn't available on this server.");
+      return;
+    }
+    if (!(await hasPermission(utilityData, "can_userinfo", { channel: interaction.channel, member: actor }))) {
+      await editUserInfoReply("You don't have permission to view user info.");
+      return;
+    }
+  } catch (err) {
+    handleInteractionError("userinfo", err);
+    await editUserInfoReply("Could not fetch user info.");
     return;
   }
 
@@ -393,43 +465,59 @@ async function handleCases(
   interaction: ButtonInteraction,
   alertId: number,
 ): Promise<void> {
-  const alert = await loadActiveAlert(pluginData, alertId, interaction.message.id);
-  if (alert === ALERT_POSTING) {
-    await replyEphemeral(interaction, ALERT_POSTING_TEXT, "alert posting reply");
+  // Lookups below can exceed the 3s interaction window, so acknowledge first (showUserCasesCompact reuses it)
+  try {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  } catch (err) {
+    handleInteractionError("cases deferReply", err);
     return;
   }
-  if (!alert) {
-    await replyExpired(interaction);
-    return;
-  }
+  const editCasesReply = (content: string) =>
+    interaction
+      .editReply({ content })
+      .then(noop)
+      .catch((err) => handleInteractionError("cases editReply", err));
 
-  const actor = await fetchInteractionActor(pluginData, interaction);
-  if (!actor) {
-    await replyEphemeral(interaction, "Couldn't resolve you as a member of this server.", "cases reply");
-    return;
-  }
-  const modActionsData = getGuildPluginDataByName(pluginData, "mod_actions");
-  if (!modActionsData) {
-    await replyEphemeral(interaction, "The mod_actions plugin isn't available on this server.", "cases reply");
-    return;
-  }
-  if (!(await hasPermission(modActionsData, "can_view", { channel: interaction.channel, member: actor }))) {
-    await replyEphemeral(interaction, "You don't have permission to view cases.", "cases reply");
-    return;
-  }
+  try {
+    const alert = await loadActiveAlert(pluginData, alertId, interaction.message.id);
+    if (alert === ALERT_POSTING) {
+      await editCasesReply(ALERT_POSTING_TEXT);
+      return;
+    }
+    if (!alert) {
+      await editCasesReply(EXPIRED_TEXT);
+      await disableMessageButtons(interaction.message);
+      return;
+    }
 
-  const target =
-    (await resolveMember(pluginData.client, pluginData.guild, alert.target_user_id)) ||
-    (await resolveUser(pluginData.client, alert.target_user_id, "Automod:staffAlert:cases"));
-  if (target instanceof UnknownUser) {
-    await replyEphemeral(interaction, "User not found.", "cases reply");
-    return;
-  }
+    const actor = await fetchInteractionActor(pluginData, interaction);
+    if (!actor) {
+      await editCasesReply("Couldn't resolve you as a member of this server.");
+      return;
+    }
+    const modActionsData = getGuildPluginDataByName(pluginData, "mod_actions");
+    if (!modActionsData) {
+      await editCasesReply("The mod_actions plugin isn't available on this server.");
+      return;
+    }
+    if (!(await hasPermission(modActionsData, "can_view", { channel: interaction.channel, member: actor }))) {
+      await editCasesReply("You don't have permission to view cases.");
+      return;
+    }
 
-  await pluginData
-    .getPlugin(ModActionsPlugin)
-    .showUserCasesCompact(interaction, target)
-    .catch((err) => handleInteractionError("cases", err));
+    const target =
+      (await resolveMember(pluginData.client, pluginData.guild, alert.target_user_id)) ||
+      (await resolveUser(pluginData.client, alert.target_user_id, "Automod:staffAlert:cases"));
+    if (target instanceof UnknownUser) {
+      await editCasesReply("User not found.");
+      return;
+    }
+
+    await pluginData.getPlugin(ModActionsPlugin).showUserCasesCompact(interaction, target);
+  } catch (err) {
+    handleInteractionError("cases", err);
+    await editCasesReply("Could not fetch cases.");
+  }
 }
 
 async function handleBanClick(
@@ -506,41 +594,59 @@ async function handleBanModalSubmit(
       .then(noop)
       .catch((err) => handleInteractionError("ban modal editReply", err));
 
-  const alert = await loadActiveAlert(pluginData, alertId, interaction.message?.id ?? null);
-  if (alert === ALERT_POSTING) {
-    await editModalReply(ALERT_POSTING_TEXT);
-    return;
-  }
-  if (!alert) {
-    await editModalReply(EXPIRED_TEXT);
-    return;
-  }
-  if (alert.handled_at) {
-    await editModalReply(ALREADY_HANDLED_TEXT);
-    return;
-  }
+  let alert: AutomodStaffAlert;
+  let targetUserId: Snowflake;
+  let banReason: string | undefined;
+  let targetUsername: string;
+  try {
+    const loaded = await loadActiveAlert(pluginData, alertId, interaction.message?.id ?? null);
+    if (loaded === ALERT_POSTING) {
+      await editModalReply(ALERT_POSTING_TEXT);
+      return;
+    }
+    if (!loaded) {
+      await editModalReply(EXPIRED_TEXT);
+      return;
+    }
+    alert = loaded;
+    if (alert.handled_at) {
+      await editModalReply(ALREADY_HANDLED_TEXT);
+      return;
+    }
 
-  const submitter = await fetchInteractionActor(pluginData, interaction);
-  if (!submitter) {
-    await editModalReply("Couldn't resolve you as a member of this server.");
-    return;
-  }
-  const channelId = (interaction.channelId ?? alert.channel_id) as Snowflake;
-  if (!(await pluginData.getPlugin(ModActionsPlugin).hasBanPermission(submitter, channelId))) {
-    await editModalReply("You don't have permission to ban members here.");
-    return;
-  }
-  const targetUserId = alert.target_user_id as Snowflake;
-  const submitHierarchyRefusal = await getHierarchyRefusal(pluginData, submitter, targetUserId, true);
-  if (submitHierarchyRefusal) {
-    await editModalReply(submitHierarchyRefusal);
-    return;
-  }
+    const submitter = await fetchInteractionActor(pluginData, interaction);
+    if (!submitter) {
+      await editModalReply("Couldn't resolve you as a member of this server.");
+      return;
+    }
+    const channelId = (interaction.channelId ?? alert.channel_id) as Snowflake;
+    if (!(await pluginData.getPlugin(ModActionsPlugin).hasBanPermission(submitter, channelId))) {
+      await editModalReply("You don't have permission to ban members here.");
+      return;
+    }
+    targetUserId = alert.target_user_id as Snowflake;
+    const submitHierarchyRefusal = await getHierarchyRefusal(pluginData, submitter, targetUserId, true);
+    if (submitHierarchyRefusal) {
+      await editModalReply(submitHierarchyRefusal);
+      return;
+    }
 
-  const banReason = interaction.fields.getTextInputValue("reason").trim() || undefined;
-  const targetUser = await resolveUser(pluginData.client, targetUserId, "Automod:staffAlert:ban");
-  const targetUsername = renderUsername(targetUser);
+    banReason = interaction.fields.getTextInputValue("reason").trim() || undefined;
+    const targetUser = await resolveUser(pluginData.client, targetUserId, "Automod:staffAlert:ban");
+    targetUsername = renderUsername(targetUser);
+  } catch (err) {
+    handleInteractionError("ban modal", err);
+    await editModalReply("An error occurred; the ban was not applied. Please try again.");
+    return;
+  }
   const reasonDisplay = banReason ? `**Reason:** ${banReason}` : "*No reason provided*";
+
+  // Unloading: don't add an entry + timer that nothing would clean up (afterUnload also clears pending bans,
+  // for entries added after beforeUnload but before Vety marks the plugin unloaded)
+  if (!pluginData.loaded) {
+    await editModalReply("Automod is reloading; please click **Ban** on the alert again in a moment.");
+    return;
+  }
 
   // The reason stays in memory, keyed by a random nonce in the confirm buttons' custom ids
   const pendingBans = pluginData.state.staffAlertPendingBans;
@@ -613,28 +719,40 @@ async function handleBanConfirm(
       .catch((err) => handleInteractionError("ban confirm editReply", err));
 
   const staffAlerts = pluginData.state.staffAlerts;
-  const alert = await loadActiveAlert(pluginData, alertId, null);
-  if (alert === ALERT_POSTING) {
-    await editConfirmReply(ALERT_POSTING_TEXT);
-    return;
-  }
-  if (!alert) {
-    await editConfirmReply(EXPIRED_TEXT);
-    return;
-  }
-  if (alert.handled_at) {
-    await editConfirmReply(ALREADY_HANDLED_TEXT);
-    return;
-  }
+  let alert: AutomodStaffAlert;
+  let lockValue: string;
+  try {
+    const loaded = await loadActiveAlert(pluginData, alertId, null);
+    if (loaded === ALERT_POSTING) {
+      await editConfirmReply(ALERT_POSTING_TEXT);
+      return;
+    }
+    if (!loaded) {
+      await editConfirmReply(EXPIRED_TEXT);
+      return;
+    }
+    alert = loaded;
+    if (alert.handled_at) {
+      await editConfirmReply(ALREADY_HANDLED_TEXT);
+      return;
+    }
 
-  // Atomic lock: only one ban per alert at a time, across moderators and restarts
-  const lockValue = await staffAlerts.tryClaimBanLock(alert.id);
-  if (!lockValue) {
-    await editConfirmReply(await getAlertUnavailableText(staffAlerts, alert.id));
+    // Atomic lock: only one ban per alert at a time, across moderators and restarts
+    const claimedLock = await staffAlerts.tryClaimBanLock(alert.id);
+    if (!claimedLock) {
+      await editConfirmReply(await getAlertUnavailableText(staffAlerts, alert.id));
+      return;
+    }
+    lockValue = claimedLock;
+  } catch (err) {
+    handleInteractionError("ban confirm", err);
+    await editConfirmReply("An error occurred; the ban was not applied. Please try again.");
     return;
   }
 
   const targetUserId = alert.target_user_id as Snowflake;
+  // Once the ban went through, later failures must not be reported as a failed ban
+  let banApplied = false;
   try {
     const modActions = pluginData.getPlugin(ModActionsPlugin);
     const confirmer = await fetchInteractionActor(pluginData, interaction);
@@ -673,8 +791,11 @@ async function handleBanConfirm(
       await editConfirmReply(`Failed to ban: ${result.error}`);
       return;
     }
+    banApplied = true;
 
-    await staffAlerts.tryMarkHandled(alert.id, interaction.user.id, "ban", true);
+    await staffAlerts
+      .tryMarkHandled(alert.id, interaction.user.id, "ban", true)
+      .catch((err) => logger.warn(`Automod staff alert: failed to mark alert ${alert.id} as handled: ${err}`));
 
     const notifyText = result.notifyResult.text ? ` (${result.notifyResult.text})` : "";
     await editConfirmReply(`Banned **${targetUsername}** (Case #${result.case.case_number})${notifyText}`);
@@ -688,8 +809,12 @@ async function handleBanConfirm(
 
     await finishAlert(pluginData, alert, null);
   } catch (err) {
-    logger.warn(`Automod staff alert: ban of ${targetUserId} failed: ${err}`);
-    await editConfirmReply("An error occurred while banning.");
+    if (banApplied) {
+      logger.warn(`Automod staff alert: post-ban cleanup for ${targetUserId} (alert ${alert.id}) failed: ${err}`);
+    } else {
+      logger.warn(`Automod staff alert: ban of ${targetUserId} failed: ${err}`);
+      await editConfirmReply("An error occurred while banning.");
+    }
   } finally {
     await staffAlerts
       .releaseBanLock(alert.id, lockValue)
@@ -762,5 +887,6 @@ export async function handleStaffAlertInteraction(
     }
   } catch (err) {
     handleInteractionError(`interaction ${customId}`, err);
+    await sendGenericErrorResponse(interaction);
   }
 }

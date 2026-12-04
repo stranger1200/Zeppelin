@@ -71,12 +71,24 @@ export async function createPaginatedMessage(
         .setDisabled(page >= totalPages),
     );
 
-  /** Page the user is navigating towards (updated before loading, so rapid clicks accumulate) */
+  /** Page the user is navigating towards (updated synchronously on click, so rapid clicks accumulate) */
   let page = 1;
   /** Page actually shown in the message */
   let displayedPage = 1;
+  /** Bumped on every page-changing click; only the step for the latest click loads and edits */
   let pageLoadId = 0;
   let currentRow: ActionRowBuilder<MessageActionRowComponentBuilder> | null = totalPages > 1 ? buildRow(1) : null;
+  /**
+   * Page loads and message edits run one at a time, in click order. While a step runs nothing else touches the
+   * message, so `displayedPage` is never stale when a failed load/edit rolls `page` back to it.
+   */
+  let chain: Promise<void> = Promise.resolve();
+  const enqueue = (fn: () => Promise<void>) => {
+    chain = chain.then(fn).catch((err) => {
+      logger.warn("createPaginatedMessage: error handling button click:", err);
+    });
+    return chain;
+  };
   /** Most recent click we acknowledged with deferUpdate(); its token can edit the paginated message (even ephemeral) */
   let lastAckedClick: MessageComponentInteraction | null = null;
 
@@ -130,44 +142,55 @@ export async function createPaginatedMessage(
 
       page = newPage;
       const thisLoad = ++pageLoadId;
-      let pageOpts: ContextResponseOptions;
-      try {
-        pageOpts = await loadPageFn(newPage);
-      } catch (err) {
-        logger.warn(`createPaginatedMessage: failed to load page ${newPage}: ${err}`);
-        if (thisLoad === pageLoadId) {
+
+      await enqueue(async () => {
+        // A newer click superseded this one; its own step loads the (accumulated) target page
+        if (thisLoad !== pageLoadId) {
+          return;
+        }
+
+        const targetPage = page;
+        let pageOpts: ContextResponseOptions;
+        try {
+          pageOpts = await loadPageFn(targetPage);
+        } catch (err) {
+          logger.warn(`createPaginatedMessage: failed to load page ${targetPage}:`, err);
+          if (thisLoad === pageLoadId) {
+            page = displayedPage;
+          }
+          return;
+        }
+
+        if (thisLoad !== pageLoadId) {
+          return;
+        }
+
+        const row = buildRow(targetPage);
+        const payload = { ...stripSendMeta(pageOpts), components: [row] };
+        const edited = acked
+          ? await interaction.editReply(payload).then(
+              () => true,
+              () => false,
+            )
+          : await message.edit(payload).then(
+              () => true,
+              () => false,
+            );
+        if (edited) {
+          currentRow = row;
+          displayedPage = targetPage;
+        } else if (thisLoad === pageLoadId) {
           page = displayedPage;
         }
-        return;
-      }
-
-      if (thisLoad !== pageLoadId) {
-        return;
-      }
-
-      const row = buildRow(newPage);
-      const payload = { ...stripSendMeta(pageOpts), components: [row] };
-      const edited = acked
-        ? await interaction.editReply(payload).then(
-            () => true,
-            () => false,
-          )
-        : await message.edit(payload).then(
-            () => true,
-            () => false,
-          );
-      if (edited) {
-        currentRow = row;
-        displayedPage = newPage;
-      } else if (thisLoad === pageLoadId) {
-        page = displayedPage;
-      }
+      });
     } catch (err) {
-      logger.warn(`createPaginatedMessage: error handling button click: ${err}`);
+      logger.warn("createPaginatedMessage: error handling button click:", err);
     }
   });
 
   collector.on("end", async () => {
+    // Let any in-flight page edit land first, so it can't re-enable the buttons after we disable them
+    await chain;
     if (!currentRow) return;
     const payload = { components: [createDisabledButtonRow(currentRow)] };
 

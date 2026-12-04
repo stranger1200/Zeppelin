@@ -855,6 +855,16 @@ export function breakDiscordInviteHostsInLogText(str: string): string {
   return s;
 }
 
+/**
+ * For user-written text that is logged outside code blocks (e.g. poll questions/answers): breaks Discord invite hosts
+ * like {@link breakDiscordInviteHostsInLogText} and also inserts a U+200B after the scheme of every other http(s) URL,
+ * so links (including `<...>`-wrapped ones) are neither clickable nor previewed. Idempotent.
+ * Don't use this on bot-generated links (jump links, attachment URLs) that should stay usable.
+ */
+export function breakUrlsInUserLogText(str: string): string {
+  return breakDiscordInviteHostsInLogText(str).replace(/(https?:\/\/)(?!\u200b)/gi, "$1\u200b");
+}
+
 /** Disable link previews by wrapping bare http(s) URLs in < >. */
 export function disableLinkPreviews(str: string): string {
   return str.replace(/(?<!<)(https?:\/\/\S+)/gi, "<$1>");
@@ -872,10 +882,21 @@ export function deactivateMentions(content: string): string {
 /**
  * Sanitizes user-provided poll text (question/answers) for use in log formats, where it is often wrapped in inline code.
  * Replaces backticks with a lookalike (backslash escapes don't work inside inline code) so they can't break out of
- * the surrounding formatting, and deactivates mentions.
+ * the surrounding formatting, deactivates mentions, and makes URLs non-clickable (formats may not use inline code).
  */
 export function sanitizePollText(text: string): string {
-  return deactivateMentions(text.replace(/`/g, "\u02CB"));
+  return breakUrlsInUserLogText(deactivateMentions(text.replace(/`/g, "\u02CB")));
+}
+
+/** Poll question/answers as a markdown block for log bodies (outside code blocks); all poll text is sanitized. */
+export function pollSummaryForLog(poll: {
+  question?: { text?: string | null };
+  answers?: Array<{ text?: string | null }>;
+}) {
+  const sanitize = (text: string) => breakUrlsInUserLogText(deactivateMentions(escapeMarkdown(text)));
+  const question = sanitize(poll.question?.text ?? "?");
+  const answers = (poll.answers ?? []).map((a, i) => `  ${i + 1}. ${sanitize(a.text ?? "")}`).join("\n");
+  return `Poll:\n**Question:** ${question}\n**Answers:**\n${answers || "  (none)"}\n`;
 }
 
 export function useMediaUrls(content: string): string {
@@ -1460,11 +1481,7 @@ export function messageSummary(msg: SavedMessage) {
   let result = summariseMessageLikeData(msg.data);
 
   if (msg.data.poll) {
-    const poll = msg.data.poll;
-    const sanitize = (text: string) => breakDiscordInviteHostsInLogText(deactivateMentions(escapeMarkdown(text)));
-    const question = sanitize(poll.question?.text ?? "?");
-    const answers = (poll.answers ?? []).map((a, i) => `  ${i + 1}. ${sanitize(a.text ?? "")}`).join("\n");
-    result += `Poll:\n**Question:** ${question}\n**Answers:**\n${answers || "  (none)"}\n`;
+    result += pollSummaryForLog(msg.data.poll);
   }
 
   return result;

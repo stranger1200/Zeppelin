@@ -5,6 +5,7 @@ import {
   ButtonStyle,
   Message,
   MessageActionRowComponentBuilder,
+  MessageFlags,
   RepliableInteraction,
 } from "discord.js";
 import { GuildPluginData } from "vety";
@@ -86,19 +87,29 @@ export function attachUserInfoCasesButtonCollector(
     try {
       if (!interaction.isButton()) return;
       if (interaction.user.id !== invokerUserId) {
-        await interaction.reply({ content: "You cannot use this button.", ephemeral: true }).catch(noop);
+        await interaction.reply({ content: "You cannot use this button.", flags: MessageFlags.Ephemeral }).catch(noop);
         return;
       }
+      // Resolving the target can exceed the 3s interaction window, so acknowledge first
+      // (showUserCasesCompact reuses the deferred reply)
+      const deferred = await interaction.deferReply({ flags: MessageFlags.Ephemeral }).then(
+        () => true,
+        () => false,
+      );
+      if (!deferred) return;
       const target =
         (await resolveMember(pluginData.client, pluginData.guild, targetUserId)) ||
         (await resolveUser(pluginData.client, targetUserId, "Utility:attachUserInfoCasesButtonCollector"));
       if (target instanceof UnknownUser) {
-        await interaction.reply({ content: "User not found.", ephemeral: true }).catch(noop);
+        await interaction.editReply({ content: "User not found." }).catch(noop);
         return;
       }
       await pluginData.getPlugin(ModActionsPlugin).showUserCasesCompact(interaction, target);
     } catch (err) {
       logger.warn(`attachUserInfoCasesButtonCollector: error handling Cases button: ${err}`);
+      if (interaction.deferred && !interaction.replied) {
+        await interaction.editReply({ content: "Could not fetch cases." }).catch(noop);
+      }
     }
   });
 

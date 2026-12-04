@@ -51,13 +51,6 @@ export const MatchInvitesTrigger = automodTrigger<MatchResultType>()({
       return;
     }
 
-    // Invite-code matches also carry the resolved guild invite (cached) so e.g. staff_alert's
-    // invite_guild_name_alert_keywords can see the guild name
-    const codeMatch = async (type: MatchableTextType, code: string) => {
-      const invite = await resolveInvite(pluginData.client, code);
-      return invite && isGuildInvite(invite) ? { extra: { type, code, invite } } : { extra: { type, code } };
-    };
-
     for await (const [type, str] of matchMultipleTextTypesOnMessage(pluginData, trigger, context.message)) {
       const inviteCodes = getInviteCodesInString(str);
       if (inviteCodes.length === 0) continue;
@@ -66,16 +59,16 @@ export const MatchInvitesTrigger = automodTrigger<MatchResultType>()({
 
       for (const code of uniqueInviteCodes) {
         if (trigger.include_invite_codes && trigger.include_invite_codes.includes(code)) {
-          return codeMatch(type, code);
+          return { extra: { type, code } };
         }
         if (trigger.exclude_invite_codes && !trigger.exclude_invite_codes.includes(code)) {
-          return codeMatch(type, code);
+          return { extra: { type, code } };
         }
         if (trigger.include_custom_invite_codes && trigger.include_custom_invite_codes.includes(code.toLowerCase())) {
-          return codeMatch(type, code);
+          return { extra: { type, code } };
         }
         if (trigger.exclude_custom_invite_codes && !trigger.exclude_custom_invite_codes.includes(code.toLowerCase())) {
-          return codeMatch(type, code);
+          return { extra: { type, code } };
         }
       }
 

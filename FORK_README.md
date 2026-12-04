@@ -74,7 +74,7 @@ Richer delete logs for messages that used **custom emotes** or **stickers**, and
 
 **Other:** `EMOJI_*` / `STICKER_*` guild emoji/sticker audit events are logged when those events are wired (see `LogsPlugin` events).
 
-**Invite links in log text:** Many log and Automod templates run user text through a helper that inserts a **zero-width space** into Discord invite hosts (`discord.gg`, `discord(app).com/invite/`), so logged invites don't embed or become clickable. Other URLs are left alone: message jump links (e.g. `{originalMessageLink}`, `{reply.link}`) are raw, and attachment URLs in message summaries are wrapped in `<...>` to suppress previews.
+**Invite links in log text:** Many log and Automod templates run user text through a helper that inserts a **zero-width space** into Discord invite hosts (`discord.gg`, `discord(app).com/invite/`), so logged invites don't embed or become clickable. **Poll question and answer text** (delete-log `{messageSummaryText}`, `{pollQuestion}` / `{pollAnswers}`, Automod poll bodies and the case notes / staff alerts built from them) is user-written and not inside a code block, so every `http(s)://` URL in it also gets a zero-width space after the scheme and is neither clickable nor previewed. Other URLs are left alone: message jump links (e.g. `{originalMessageLink}`, `{reply.link}`) are raw, and attachment URLs in message summaries are wrapped in `<...>` to suppress previews.
 
 ---
 

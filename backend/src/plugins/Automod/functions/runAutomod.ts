@@ -1,7 +1,6 @@
 import { GuildTextBasedChannel, Snowflake } from "discord.js";
 import { GuildPluginData } from "vety";
 import { performance } from "perf_hooks";
-import { logger } from "../../../logger.js";
 import { calculateBlocking, profilingEnabled } from "../../../utils/easyProfiler.js";
 import { availableActions } from "../actions/availableActions.js";
 import { CleanAction } from "../actions/clean.js";
@@ -233,12 +232,20 @@ export async function runAutomod(
         ...enabledActionEntries.filter(([name]) => name === "log"),
       ];
 
+      // Actions run sequentially; one failing action must not skip the rest (or the deferred log action).
+      // Errors are reported once they have all run, as unhandled rejections, exactly like upstream's
+      // un-awaited `action.apply()` calls: they reach the global error handler (e.g. BOT_ALERT for
+      // RecoverablePluginError) without stopping later rules.
+      const actionErrors: unknown[] = [];
+      const recordActionError = (_what: string, err: unknown) => {
+        actionErrors.push(err);
+      };
+
       for (const [actionName, actionConfig] of orderedActionEntries) {
         const actionStartTime = performance.now();
 
         const action = availableActions[actionName];
 
-        // Actions run sequentially; one failing action must not skip the rest (or the deferred log action)
         try {
           await action.apply({
             ruleName,
@@ -253,9 +260,7 @@ export async function runAutomod(
             matchResult.automodActionsExecutedForLog.push(actionName);
           }
         } catch (err) {
-          logger.warn(
-            `Automod action "${actionName}" failed in rule "${ruleName}" (guild ${pluginData.guild.id}): ${err}`,
-          );
+          recordActionError(`action "${actionName}"`, err);
         }
 
         if (profilingEnabled()) {
@@ -281,8 +286,12 @@ export async function runAutomod(
           });
           matchResult.automodActionsExecutedForLog.push("log");
         } catch (err) {
-          logger.warn(`Automod default log failed in rule "${ruleName}" (guild ${pluginData.guild.id}): ${err}`);
+          recordActionError("default log", err);
         }
+      }
+
+      for (const err of actionErrors) {
+        void Promise.reject(err);
       }
     }
 

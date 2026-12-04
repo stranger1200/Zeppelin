@@ -11,6 +11,7 @@ import {
   isGuildInvite,
   resolveInvite,
   resolveMember,
+  Snowflake,
 } from "../../../utils.js";
 import type { CensorSource } from "../../Logs/logFunctions/logCensor.js";
 import { CensorPluginType } from "../types.js";
@@ -114,7 +115,7 @@ export async function applyFiltersToMsg(
         return true;
       }
       if (isGuildInvite(invite)) {
-        if (config.invite_guild_whitelist && !config.invite_guild_whitelist.includes(invite.guild!.id)) {
+        if (config.invite_guild_whitelist && !config.invite_guild_whitelist.includes(invite.guild!.id as Snowflake)) {
           censorMessage(
             pluginData,
             savedMessage,
@@ -122,7 +123,7 @@ export async function applyFiltersToMsg(
           );
           return true;
         }
-        if (config.invite_guild_blacklist?.includes(invite.guild!.id)) {
+        if (config.invite_guild_blacklist?.includes(invite.guild!.id as Snowflake)) {
           censorMessage(
             pluginData,
             savedMessage,

@@ -1,5 +1,7 @@
 ![Zeppelin Banner](assets/zepbanner.png)
+
 # Zeppelin
+
 Zeppelin is a moderation bot for Discord, designed with large servers and reliability in mind.
 
 ## Fork Changes
@@ -17,6 +19,7 @@ This is a personal fork of Zeppelin with the following changes and fixes applied
 - **Role assignment loop — silent batch drop**: If any member in a role assignment batch could not be fetched, the entire remaining batch was silently dropped. The loop now skips the unfetchable member and continues processing the rest of the batch.
 
 **Main features include:**
+
 - Extensive automoderator features (automod)
   - Word filters, spam detection, etc.
 - Detailed moderator action tracking and notes (cases)
@@ -34,14 +37,17 @@ This is a personal fork of Zeppelin with the following changes and fixes applied
 See https://zeppelin.gg/ for more details.
 
 ## Usage documentation
+
 For information on how to use the bot, see https://zeppelin.gg/docs
 
 ## Development
+
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for instructions on running the development environment.
 
 Once you have the environment up and running, see [docs/MANAGEMENT.md](docs/MANAGEMENT.md) for how to manage your bot.
 
 ## Production
+
 See [docs/PRODUCTION.md](docs/PRODUCTION.md) for instructions on how to run the bot in production.
 
 Once you have the environment up and running, see [docs/MANAGEMENT.md](docs/MANAGEMENT.md) for how to manage your bot.

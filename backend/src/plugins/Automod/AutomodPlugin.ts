@@ -2,6 +2,7 @@ import { CooldownManager, guildPlugin } from "vety";
 import { Queue } from "../../Queue.js";
 import { GuildAntiraidLevels } from "../../data/GuildAntiraidLevels.js";
 import { GuildArchives } from "../../data/GuildArchives.js";
+import { GuildAutomodStaffAlerts } from "../../data/GuildAutomodStaffAlerts.js";
 import { GuildLogs } from "../../data/GuildLogs.js";
 import { GuildSavedMessages } from "../../data/GuildSavedMessages.js";
 import { discardRegExpRunner, getRegExpRunner } from "../../regExpRunners.js";
@@ -30,6 +31,7 @@ import {
   RunAutomodOnThreadDelete,
   RunAutomodOnThreadUpdate,
 } from "./events/runAutomodOnThreadEvents.js";
+import { StaffAlertInteractionEvt } from "./events/StaffAlertInteractionEvt.js";
 import { clearOldRecentNicknameChanges } from "./functions/clearOldNicknameChanges.js";
 import { clearOldRecentActions } from "./functions/clearOldRecentActions.js";
 import { clearOldRecentSpam } from "./functions/clearOldRecentSpam.js";
@@ -68,7 +70,8 @@ export const AutomodPlugin = guildPlugin<AutomodPluginType>()({
     RunAutomodOnLeaveEvt,
     RunAutomodOnThreadCreate,
     RunAutomodOnThreadDelete,
-    RunAutomodOnThreadUpdate
+    RunAutomodOnThreadUpdate,
+    StaffAlertInteractionEvt,
     // Messages use message events from SavedMessages, see onLoad below
   ],
 
@@ -93,10 +96,13 @@ export const AutomodPlugin = guildPlugin<AutomodPluginType>()({
 
     state.staffAlertCooldowns = new Map();
 
+    state.staffAlertPendingBans = new Map();
+
     state.logs = new GuildLogs(guild.id);
     state.savedMessages = GuildSavedMessages.getGuildInstance(guild.id);
     state.antiraidLevels = GuildAntiraidLevels.getGuildInstance(guild.id);
     state.archives = GuildArchives.getGuildInstance(guild.id);
+    state.staffAlerts = GuildAutomodStaffAlerts.getGuildInstance(guild.id);
 
     state.cachedAntiraidLevel = await state.antiraidLevels.get();
   },
@@ -180,6 +186,11 @@ export const AutomodPlugin = guildPlugin<AutomodPluginType>()({
     state.queue.clear();
 
     state.staffAlertCooldowns.clear();
+
+    for (const pending of state.staffAlertPendingBans.values()) {
+      clearTimeout(pending.timeout);
+    }
+    state.staffAlertPendingBans.clear();
 
     discardRegExpRunner(`guild-${guild.id}`);
 

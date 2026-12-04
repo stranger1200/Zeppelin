@@ -33,6 +33,7 @@ import { runExpiringTempbansLoop } from "./data/loops/expiringTempbansLoop.js";
 import { runExpiringVCAlertsLoop } from "./data/loops/expiringVCAlertsLoop.js";
 import { runMemberCacheDeletionLoop } from "./data/loops/memberCacheDeletionLoop.js";
 import { runSavedMessageCleanupLoop } from "./data/loops/savedMessageCleanupLoop.js";
+import { runAutomodStaffAlertCleanupLoop } from "./data/loops/automodStaffAlertCleanupLoop.js";
 import { runUpcomingRemindersLoop } from "./data/loops/upcomingRemindersLoop.js";
 import { runUpcomingScheduledPostsLoop } from "./data/loops/upcomingScheduledPostsLoop.js";
 import { consumeQueryStats } from "./data/queryLogger.js";
@@ -440,6 +441,8 @@ connect().then(async () => {
     runExpiredMemberCacheDeletionLoop();
     await sleep(10 * SECONDS);
     runMemberCacheDeletionLoop();
+    await sleep(10 * SECONDS);
+    runAutomodStaffAlertCleanupLoop();
   });
 
   let lowestGlobalRemaining = Infinity;

@@ -5,6 +5,7 @@ import { Queue } from "../../Queue.js";
 import { RegExpRunner } from "../../RegExpRunner.js";
 import { GuildAntiraidLevels } from "../../data/GuildAntiraidLevels.js";
 import { GuildArchives } from "../../data/GuildArchives.js";
+import { GuildAutomodStaffAlerts } from "../../data/GuildAutomodStaffAlerts.js";
 import { GuildLogs } from "../../data/GuildLogs.js";
 import { GuildSavedMessages } from "../../data/GuildSavedMessages.js";
 import { SavedMessage } from "../../data/entities/SavedMessage.js";
@@ -114,6 +115,15 @@ export interface AutomodPluginType extends BasePluginType {
     /** Cooldown keys for `staff_alert` action (user id + content prefix). */
     staffAlertCooldowns: Map<string, number>;
 
+    /** Persisted `staff_alert` messages (button state survives restarts). */
+    staffAlerts: GuildAutomodStaffAlerts;
+
+    /**
+     * Pending staff alert ban confirmations (ban reason from the modal), keyed by the nonce in the confirm buttons'
+     * custom ids. Short-lived and in-memory only: after a restart/reload the confirmation reports as expired.
+     */
+    staffAlertPendingBans: Map<string, StaffAlertPendingBan>;
+
     savedMessages: GuildSavedMessages;
     logs: GuildLogs;
     antiraidLevels: GuildAntiraidLevels;
@@ -130,6 +140,15 @@ export interface AutomodPluginType extends BasePluginType {
 
     common: pluginUtils.PluginPublicInterface<typeof CommonPlugin>;
   };
+}
+
+export interface StaffAlertPendingBan {
+  alertId: number;
+  /** Moderator who submitted the ban modal; only they may confirm */
+  userId: string;
+  reason: string | undefined;
+  /** Disables the confirm buttons when the confirmation times out */
+  timeout: Timeout;
 }
 
 export interface AutomodContext {

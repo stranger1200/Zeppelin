@@ -133,7 +133,8 @@ export const automodPluginDocs: ZeppelinPluginDocs = {
       Example format line: \`Poll title: \\\`{pollQuestion}\\\`{pollAnswers}\`. \`{messageText}\` is still the older block-style summary if you prefer it.
 
       The \`staff_alert\` action posts the interactive staff embed (ban, disregard, user info, cases) and
-      logs \`AUTOMOD_STAFF_ALERT_ACTION\` when staff use those controls.
+      logs \`AUTOMOD_STAFF_ALERT_ACTION\` when staff use those controls. The buttons keep working after a bot
+      restart and expire 7 days after the alert is posted.
 
       **\`staff_alert\` fields:**
 

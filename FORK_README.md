@@ -28,6 +28,8 @@ Other text-source toggles on those triggers (unchanged upstream semantics) inclu
 
 Interactive mod-channel alerts (embed + **Ban**, **Disregard**, **User Info**, **Cases**). Buttons respect Zeppelin permissions (`can_ban`, `can_userinfo`, `can_view`, etc.).
 
+Alerts are stored in the `automod_staff_alerts` table (migration `1796379234000-CreateAutomodStaffAlertsTable`, run migrations as usual, e.g. the Docker `migrate` service or `pnpm run run:migrate` after a build), so the buttons keep working after a bot restart. Buttons expire 7 days after the alert is posted (clicking then replies "This alert has expired" and disables them); the flagged message's content is wiped from the table after 1 day (the same as the bot's normal message retention) and the rest of the row is deleted when the buttons expire. Actions taken after the first day are still logged, just without the message text. Alerts posted by the older in-memory version reply as expired. A pending ban confirmation (after the reason modal) is in-memory only and times out after 30 seconds.
+
 **Plugins:** `automod` (depends on `logs`, `mod_actions`, `utility`, … as upstream)  
 **Action:** `staff_alert`
 

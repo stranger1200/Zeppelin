@@ -5,8 +5,10 @@ import {
   Client,
   Message,
   MessageActionRowComponentBuilder,
+  MessageComponentInteraction,
 } from "discord.js";
 import { v4 as uuidv4 } from "uuid";
+import { logger } from "../logger.js";
 import {
   ContextResponseOptions,
   fetchContextChannel,
@@ -69,9 +71,14 @@ export async function createPaginatedMessage(
         .setDisabled(page >= totalPages),
     );
 
+  /** Page the user is navigating towards (updated before loading, so rapid clicks accumulate) */
   let page = 1;
+  /** Page actually shown in the message */
+  let displayedPage = 1;
   let pageLoadId = 0;
   let currentRow: ActionRowBuilder<MessageActionRowComponentBuilder> | null = totalPages > 1 ? buildRow(1) : null;
+  /** Most recent click we acknowledged with deferUpdate(); its token can edit the paginated message (even ephemeral) */
+  let lastAckedClick: MessageComponentInteraction | null = null;
 
   const firstPage = await loadPageFn(1);
   const firstPayload = {
@@ -100,38 +107,89 @@ export async function createPaginatedMessage(
   });
 
   collector.on("collect", async (interaction) => {
-    if (fullOpts.limitToUserId && interaction.user.id !== fullOpts.limitToUserId) {
-      await interaction.reply({ content: "You cannot use these buttons.", ephemeral: true }).catch(noop);
-      return;
-    }
+    try {
+      if (fullOpts.limitToUserId && interaction.user.id !== fullOpts.limitToUserId) {
+        await interaction.reply({ content: "You cannot use these buttons.", ephemeral: true }).catch(noop);
+        return;
+      }
 
-    const delta = interaction.customId.endsWith(":prev") ? -1 : 1;
-    const newPage = Math.max(1, Math.min(totalPages, page + delta));
-    if (newPage === page) {
-      await interaction.deferUpdate().catch(noop);
-      return;
-    }
+      // Acknowledge every click right away (3s deadline), including ones that end up superseded or no-ops
+      const acked = await interaction.deferUpdate().then(
+        () => true,
+        () => false,
+      );
+      if (acked) {
+        lastAckedClick = interaction;
+      }
 
-    page = newPage;
-    const thisLoad = ++pageLoadId;
-    const pageOpts = await loadPageFn(page);
-    if (thisLoad !== pageLoadId) {
-      return;
-    }
+      const delta = interaction.customId.endsWith(":prev") ? -1 : 1;
+      const newPage = Math.max(1, Math.min(totalPages, page + delta));
+      if (newPage === page) {
+        return;
+      }
 
-    currentRow = buildRow(page);
-    await interaction
-      .update({
-        ...stripSendMeta(pageOpts),
-        components: [currentRow],
-      })
-      .catch(noop);
+      page = newPage;
+      const thisLoad = ++pageLoadId;
+      let pageOpts: ContextResponseOptions;
+      try {
+        pageOpts = await loadPageFn(newPage);
+      } catch (err) {
+        logger.warn(`createPaginatedMessage: failed to load page ${newPage}: ${err}`);
+        if (thisLoad === pageLoadId) {
+          page = displayedPage;
+        }
+        return;
+      }
+
+      if (thisLoad !== pageLoadId) {
+        return;
+      }
+
+      const row = buildRow(newPage);
+      const payload = { ...stripSendMeta(pageOpts), components: [row] };
+      const edited = acked
+        ? await interaction.editReply(payload).then(
+            () => true,
+            () => false,
+          )
+        : await message.edit(payload).then(
+            () => true,
+            () => false,
+          );
+      if (edited) {
+        currentRow = row;
+        displayedPage = newPage;
+      } else if (thisLoad === pageLoadId) {
+        page = displayedPage;
+      }
+    } catch (err) {
+      logger.warn(`createPaginatedMessage: error handling button click: ${err}`);
+    }
   });
 
-  collector.on("end", () => {
-    if (currentRow) {
-      message.edit({ components: [createDisabledButtonRow(currentRow)] }).catch(noop);
+  collector.on("end", async () => {
+    if (!currentRow) return;
+    const payload = { components: [createDisabledButtonRow(currentRow)] };
+
+    // Ephemeral messages can only be edited through an interaction token; message.edit() fails on them.
+    // Prefer the latest acknowledged click (freshest token), then the original interaction, then a plain edit.
+    if (lastAckedClick) {
+      const ok = await lastAckedClick.editReply(payload).then(
+        () => true,
+        () => false,
+      );
+      if (ok) return;
     }
+
+    if (isContextInteraction(context)) {
+      const ok = await context.editReply({ ...payload, message: message.id }).then(
+        () => true,
+        () => false,
+      );
+      if (ok) return;
+    }
+
+    await message.edit(payload).catch(noop);
   });
 
   return message;

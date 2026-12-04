@@ -6,6 +6,7 @@ export const pollExtractor: TextExtractor = {
   key: "match_polls",
   type: "poll",
   extract(msg: SavedMessage, _context: ExtractContext) {
+    if (!msg.data.poll) return null;
     const texts = buildSavedMessageContentSources(msg)
       .filter((s) => s.source === "poll")
       .map((s) => s.text);

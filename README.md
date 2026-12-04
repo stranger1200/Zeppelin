@@ -12,8 +12,8 @@ Personal fork with extra behaviour on top of upstream. For config keys, commands
 
 - **Automod:** Match text inside **forwards** and **polls** on word, regex, invite, and link triggers. **`staff_alert`** posts interactive mod alerts and logs **`AUTOMOD_STAFF_ALERT_ACTION`**. Optional **`invite_guild_name_alert_keywords`** limits those alerts to invites whose **server name** contains any listed word (other rule actions still run every time); optional log labels, deferred **`log`** ordering, and **`{actionsTaken}`** semantics are documented in [FORK_README.md](FORK_README.md#automod-staff-alerts-staff_alert).
 - **Logs:** Better **deleted message** lines for custom emotes, stickers, and polls, plus options like **`max_emote_links`** and **`MESSAGE_DELETE_STICKER`**.
-- **Utility:** **`!!info`** on a user can show a **Cases** button when they have cases (same flow as staff alert user info).
-- **Mod actions:** Case lists can use **Previous** / **Next** buttons when paginated.
+- **Utility:** **`!!userinfo`** and **`!!info`** on a user can show a **Cases** button when they have visible cases (same flow as staff alert user info; not shown on search results).
+- **Mod actions:** Case lists (by user and by moderator) use **Previous** / **Next** buttons when paginated.
 - **Auto reactions:** Work in **threads** and **forum** posts, with sensible parent and starter-message behaviour.
 - **Case snippets:** **`case_snippets`** plugin and **`!!snippet`** / **`!!snippets`** commands for `{{name}}` placeholders in reasons.
 

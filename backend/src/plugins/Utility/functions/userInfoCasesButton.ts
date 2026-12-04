@@ -5,9 +5,11 @@ import {
   ButtonStyle,
   Message,
   MessageActionRowComponentBuilder,
+  RepliableInteraction,
 } from "discord.js";
 import { GuildPluginData } from "vety";
 import { v4 as uuidv4 } from "uuid";
+import { logger } from "../../../logger.js";
 import { MINUTES, createDisabledButtonRow, noop, resolveMember, resolveUser, UnknownUser } from "../../../utils.js";
 import { ModActionsPlugin } from "../../ModActions/ModActionsPlugin.js";
 import { getUserInfoEmbed } from "./getUserInfoEmbed.js";
@@ -57,6 +59,13 @@ export async function prepareUserInfoCasesPayload(
   };
 }
 
+/** Interaction tokens expire after 15 minutes; end the collector before that so the buttons can still be disabled. */
+const INTERACTION_TOKEN_SAFE_LIFETIME = 14 * MINUTES;
+
+/**
+ * @param sourceInteraction Pass the interaction that sent `message` when it is an interaction reply (e.g. ephemeral):
+ * ephemeral messages can't be edited with `message.edit()`, only through the interaction token.
+ */
 export function attachUserInfoCasesButtonCollector(
   pluginData: GuildPluginData<UtilityPluginType>,
   message: Message,
@@ -65,29 +74,43 @@ export function attachUserInfoCasesButtonCollector(
   invokerUserId: string,
   buttonRow: ActionRowBuilder<MessageActionRowComponentBuilder>,
   timeoutMs = 15 * MINUTES,
+  sourceInteraction?: RepliableInteraction | null,
 ): void {
   const collector = message.createMessageComponentCollector({
     idle: timeoutMs,
+    ...(sourceInteraction ? { time: INTERACTION_TOKEN_SAFE_LIFETIME } : {}),
     filter: (i) => i.customId.startsWith(`${BUTTON_PREFIX}:${sessionId}:`),
   });
 
   collector.on("collect", async (interaction) => {
-    if (!interaction.isButton()) return;
-    if (interaction.user.id !== invokerUserId) {
-      await interaction.reply({ content: "You cannot use this button.", ephemeral: true }).catch(noop);
-      return;
+    try {
+      if (!interaction.isButton()) return;
+      if (interaction.user.id !== invokerUserId) {
+        await interaction.reply({ content: "You cannot use this button.", ephemeral: true }).catch(noop);
+        return;
+      }
+      const target =
+        (await resolveMember(pluginData.client, pluginData.guild, targetUserId)) ||
+        (await resolveUser(pluginData.client, targetUserId, "Utility:attachUserInfoCasesButtonCollector"));
+      if (target instanceof UnknownUser) {
+        await interaction.reply({ content: "User not found.", ephemeral: true }).catch(noop);
+        return;
+      }
+      await pluginData.getPlugin(ModActionsPlugin).showUserCasesCompact(interaction, target);
+    } catch (err) {
+      logger.warn(`attachUserInfoCasesButtonCollector: error handling Cases button: ${err}`);
     }
-    const target =
-      (await resolveMember(pluginData.client, pluginData.guild, targetUserId)) ||
-      (await resolveUser(pluginData.client, targetUserId, "Utility:attachUserInfoCasesButtonCollector"));
-    if (target instanceof UnknownUser) {
-      await interaction.reply({ content: "User not found.", ephemeral: true }).catch(noop);
-      return;
-    }
-    await pluginData.getPlugin(ModActionsPlugin).showUserCasesCompact(interaction, target);
   });
 
-  collector.on("end", () => {
-    message.edit({ components: [createDisabledButtonRow(buttonRow)] }).catch(noop);
+  collector.on("end", async () => {
+    const payload = { components: [createDisabledButtonRow(buttonRow)] };
+    if (sourceInteraction) {
+      const ok = await sourceInteraction.editReply({ ...payload, message: message.id }).then(
+        () => true,
+        () => false,
+      );
+      if (ok) return;
+    }
+    await message.edit(payload).catch(noop);
   });
 }

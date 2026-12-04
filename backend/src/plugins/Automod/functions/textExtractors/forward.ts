@@ -6,6 +6,7 @@ export const forwardExtractor: TextExtractor = {
   key: "match_forwards",
   type: "forward",
   extract(msg: SavedMessage, _context: ExtractContext) {
+    if (!msg.data.message_snapshots?.length) return null;
     const texts = buildSavedMessageContentSources(msg)
       .filter((s) => s.source === "forward")
       .map((s) => s.text);

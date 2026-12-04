@@ -13,6 +13,7 @@ import {
   trimLines,
   UnknownUser,
 } from "../../../utils.js";
+import { defaultCaseListTypes } from "../../ModActions/commands/cases/actualCasesCmd.js";
 import { UtilityPluginType } from "../types.js";
 
 const MAX_ROLES_TO_DISPLAY = 15;
@@ -34,7 +35,9 @@ export async function getUserInfoEmbed(
 
   const member = await resolveMember(pluginData.client, pluginData.guild, user.id);
   const allCases = await pluginData.state.cases.getByUserId(user.id);
-  const hasAnyCase = allCases.length > 0;
+  // Only offer the Cases button when the compact cases list would actually show something
+  // (it excludes hidden cases and types outside the default list, e.g. Deleted/Softban)
+  const hasAnyCase = allCases.some((c) => !c.is_hidden && defaultCaseListTypes.includes(c.type));
 
   const embed: EmbedWith<"fields"> = {
     fields: [],

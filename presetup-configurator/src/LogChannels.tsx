@@ -64,6 +64,7 @@ const LOG_TYPES = {
   AUTOMOD_ACTION: "Automod action",
   AUTOMOD_FORWARD: "Automod (forwarded content)",
   AUTOMOD_POLL: "Automod (poll text)",
+  AUTOMOD_STAFF_ALERT_ACTION: "Automod staff alert action",
   SCHEDULED_REPEATED_MESSAGE: "Scheduled message to be posted repeatedly",
   REPEATED_MESSAGE: "Set a message to be posted repeatedly",
   MESSAGE_DELETE_AUTO: "Message deleted (auto)",

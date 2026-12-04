@@ -842,15 +842,16 @@ export function getRoleMentions(str: string) {
   return roleIds;
 }
 
-/** Softens unfurls via U+200B after `http(s)://` on bare URLs and on Discord invite / message-jump hosts (no `<>` wrapping). */
+/**
+ * Breaks Discord invite hosts (`discord.gg`, `discord(app).com/invite/`, `discord(app).com/friend-invite/`) with a
+ * U+200B so logged user text doesn't produce invite embeds or clickable invites. Idempotent. Other URLs (including
+ * message jump links) are left untouched.
+ */
 export function breakDiscordInviteHostsInLogText(str: string): string {
-  let s = str.replace(/discord\.gg/gi, "discord\u200b.gg");
+  let s = str.replace(/discord\.gg/gi, (m) => `${m.slice(0, -3)}\u200b${m.slice(-3)}`);
   s = s.replace(/(discord)(app)?\.com\/(friend-)?invite\//gi, (_, d, app, friend) => {
     return `${d}${app ?? ""}\u200b.com/${friend ?? ""}invite/`;
   });
-  s = s.replace(/(discord)(app)?\.com\/channels\//gi, (_, d, app) => `${d}${app ?? ""}\u200b.com/channels/`);
-  // Any other bare http(s) URL: ZWSP right after the scheme (skip if already done or inside `<...>`).
-  s = s.replace(/(?<!<)(https?:\/\/)(?!\u200b)([^\s<>`)]+)/gi, "$1\u200b$2");
   return s;
 }
 
@@ -859,7 +860,7 @@ export function disableLinkPreviews(str: string): string {
   return str.replace(/(?<!<)(https?:\/\/\S+)/gi, "<$1>");
 }
 
-/** @deprecated Use {@link breakDiscordInviteHostsInLogText} (ZWSP on all bare http(s) URLs + Discord hosts). */
+/** @deprecated Use {@link breakDiscordInviteHostsInLogText} (ZWSP on Discord invite hosts only). */
 export function disableLinkPreviewsForFencedLogBody(str: string): string {
   return breakDiscordInviteHostsInLogText(str);
 }
@@ -1433,19 +1434,25 @@ export function summariseMessageLikeData(data: {
   embeds?: unknown[];
   attachments?: Array<{ url?: string }>;
 }): string {
-  let result = "```\n" + (data.content ? escapeCodeBlock(data.content) : "<no text content>") + "\n```";
+  // Only user-provided text gets invite hosts broken; attachment URLs are wrapped in <> instead so they stay usable.
+  let result =
+    "```\n" +
+    (data.content ? breakDiscordInviteHostsInLogText(escapeCodeBlock(data.content)) : "<no text content>") +
+    "\n```";
 
   const richEmbed = (data.embeds || []).find((e) => (e as EmbedData).type === EmbedType.Rich);
-  if (richEmbed) result += "Embed:```" + escapeCodeBlock(JSON.stringify(richEmbed)) + "```";
+  if (richEmbed) {
+    result += "Embed:```" + breakDiscordInviteHostsInLogText(escapeCodeBlock(JSON.stringify(richEmbed))) + "```";
+  }
 
   if (data.attachments?.length) {
     result +=
       "Attachments:\n" +
-      data.attachments.map((a: { url?: string }) => breakDiscordInviteHostsInLogText(a.url ?? "")).join("\n") +
+      data.attachments.map((a: { url?: string }) => disableLinkPreviews(a.url ?? "")).join("\n") +
       "\n";
   }
 
-  return breakDiscordInviteHostsInLogText(result);
+  return result;
 }
 
 export function messageSummary(msg: SavedMessage) {
@@ -1454,11 +1461,10 @@ export function messageSummary(msg: SavedMessage) {
 
   if (msg.data.poll) {
     const poll = msg.data.poll;
-    const sanitize = (text: string) => deactivateMentions(escapeMarkdown(text));
+    const sanitize = (text: string) => breakDiscordInviteHostsInLogText(deactivateMentions(escapeMarkdown(text)));
     const question = sanitize(poll.question?.text ?? "?");
     const answers = (poll.answers ?? []).map((a, i) => `  ${i + 1}. ${sanitize(a.text ?? "")}`).join("\n");
     result += `Poll:\n**Question:** ${question}\n**Answers:**\n${answers || "  (none)"}\n`;
-    return breakDiscordInviteHostsInLogText(result);
   }
 
   return result;

@@ -11,25 +11,29 @@ export async function showUserCasesCompact(
   interaction: MessageComponentInteraction,
   target: GuildMember | User,
 ): Promise<void> {
+  // Defer first: member fetch + permission check can take a while and Discord requires a response within 3s
+  const deferred = await interaction.deferReply({ flags: MessageFlags.Ephemeral }).then(
+    () => true,
+    () => false,
+  );
+  if (!deferred) return;
+
+  // interaction.member may be a raw APIInteractionGuildMember; resolve a full GuildMember for permission checks
+  const actingMember = await pluginData.guild.members.fetch(interaction.user.id).catch(() => null);
+  if (!actingMember) {
+    await interaction.editReply({ content: "Could not resolve your member." }).catch(noop);
+    return;
+  }
+
   if (
     !(await hasPermission(pluginData, "can_view", {
       channel: interaction.channel,
-      member: interaction.member,
+      member: actingMember,
     }))
   ) {
-    await interaction
-      .reply({ content: "You don't have permission to view cases.", flags: MessageFlags.Ephemeral })
-      .catch(noop);
+    await interaction.editReply({ content: "You don't have permission to view cases." }).catch(noop);
     return;
   }
-
-  const actingMember = await pluginData.guild.members.fetch(interaction.user.id).catch(() => null);
-  if (!actingMember) {
-    await interaction.reply({ content: "Could not resolve your member.", flags: MessageFlags.Ephemeral }).catch(noop);
-    return;
-  }
-
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   try {
     await actualCasesCmd(

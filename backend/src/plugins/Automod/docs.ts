@@ -140,7 +140,7 @@ export const automodPluginDocs: ZeppelinPluginDocs = {
       | Field | Type | Default | Purpose |
       | ----- | ---- | ------- | ------- |
       | \`channel\` | snowflake | *(required)* | Text channel where the alert is posted |
-      | \`invite_guild_name_alert_keywords\` | string array | \`[]\` | If empty, alert on every match. If non-empty, **no** staff alert is sent unless the match has a **resolved guild invite** and that server's name contains **any** of these substrings (case-insensitive). \`clean\` / \`log\` / other actions still run. |
+      | \`invite_guild_name_alert_keywords\` | string array | \`[]\` | If empty, alert on every match. If non-empty, **no** staff alert is sent unless the match has a **resolved guild invite** and that server's name contains **any** of these substrings (case-insensitive). \`clean\` / \`log\` / other actions still run. Only \`match_invites\` provides a resolved invite, and it only matches a valid server invite when the trigger has a guild or invite code filter (e.g. \`exclude_guilds: ["YOUR_SERVER_ID"]\`). |
       | \`automod_log_label_without_staff_ping\` | string | *(optional)* | When keywords are non-empty: label on the Automod log line if no staff alert was posted (default: \`pretty_name\`, else the rule key). When a staff alert **was** posted, the log uses the same display name; \`{actionsTaken}\` lists \`staff_alert\` only if a staff alert message was actually posted. |
       | \`automod_log_label_with_staff_ping\` | string | *(optional)* | *Deprecated, ignored.* Kept for config compatibility. |
       | \`ping\` | string or null | \`null\` | Optional message prefix (e.g. \`"@here"\`); uses broad mention parsing when set |
@@ -157,6 +157,9 @@ export const automodPluginDocs: ZeppelinPluginDocs = {
             bad_invite_alert:
               triggers:
               - match_invites:
+                  # Without include_guilds / exclude_guilds (or an invite code filter), valid
+                  # server invites never match. Exclude your own server so other invites do.
+                  exclude_guilds: ["YOUR_SERVER_ID"]
                   allow_group_dm_invites: false
               actions:
                 staff_alert:

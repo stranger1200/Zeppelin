@@ -1,12 +1,6 @@
 import { GuildPluginData } from "vety";
 import { ISavedMessageAttachmentData, SavedMessage } from "../../../data/entities/SavedMessage.js";
-import {
-  breakDiscordInviteHostsInLogText,
-  messageLink,
-  messageSummary,
-  summariseMessageLikeData,
-  useMediaUrls,
-} from "../../../utils.js";
+import { messageLink, messageSummary, summariseMessageLikeData, useMediaUrls } from "../../../utils.js";
 import { TemplateSafeValueContainer } from "../../../templateFormatter.js";
 import {
   savedMessageToTemplateSafeSavedMessage,
@@ -74,7 +68,6 @@ export async function getMessageReplyLogInfo(
 
   const isForward = reference.type === MESSAGE_REFERENCE_TYPE_FORWARD;
   const link = messageLink(reference.guildId ?? message.guild_id, reference.channelId, reference.messageId);
-  const safeLink = breakDiscordInviteHostsInLogText(link);
   let timestamp: string | null = null;
   let summary = "";
   let timestampMs: number | null = null;
@@ -113,7 +106,7 @@ export async function getMessageReplyLogInfo(
   }
 
   const reply = new TemplateSafeValueContainer({
-    link: safeLink,
+    link,
     timestamp,
     timestampMs,
     summary,
@@ -121,7 +114,7 @@ export async function getMessageReplyLogInfo(
   });
 
   return {
-    originalMessageLink: safeLink,
+    originalMessageLink: link,
     forwardLink: isForward ? link : "",
     forwardTimestamp: isForward ? (timestamp ?? "") : "",
     forwardSummary: isForward ? summary : "",

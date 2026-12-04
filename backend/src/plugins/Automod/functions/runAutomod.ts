@@ -1,6 +1,7 @@
 import { GuildTextBasedChannel, Snowflake } from "discord.js";
 import { GuildPluginData } from "vety";
 import { performance } from "perf_hooks";
+import { logger } from "../../../logger.js";
 import { calculateBlocking, profilingEnabled } from "../../../utils/easyProfiler.js";
 import { availableActions } from "../actions/availableActions.js";
 import { CleanAction } from "../actions/clean.js";
@@ -237,17 +238,24 @@ export async function runAutomod(
 
         const action = availableActions[actionName];
 
-        await action.apply({
-          ruleName,
-          pluginData,
-          contexts,
-          actionConfig,
-          matchResult,
-          prettyName,
-        });
+        // Actions run sequentially; one failing action must not skip the rest (or the deferred log action)
+        try {
+          await action.apply({
+            ruleName,
+            pluginData,
+            contexts,
+            actionConfig,
+            matchResult,
+            prettyName,
+          });
 
-        if (actionName !== "staff_alert") {
-          matchResult.automodActionsExecutedForLog.push(actionName);
+          if (actionName !== "staff_alert") {
+            matchResult.automodActionsExecutedForLog.push(actionName);
+          }
+        } catch (err) {
+          logger.warn(
+            `Automod action "${actionName}" failed in rule "${ruleName}" (guild ${pluginData.guild.id}): ${err}`,
+          );
         }
 
         if (profilingEnabled()) {
@@ -262,15 +270,19 @@ export async function runAutomod(
 
       // Log all automod rules by default
       if (rule.actions.log == null) {
-        await availableActions.log.apply({
-          ruleName,
-          pluginData,
-          contexts,
-          actionConfig: true,
-          matchResult,
-          prettyName,
-        });
-        matchResult.automodActionsExecutedForLog.push("log");
+        try {
+          await availableActions.log.apply({
+            ruleName,
+            pluginData,
+            contexts,
+            actionConfig: true,
+            matchResult,
+            prettyName,
+          });
+          matchResult.automodActionsExecutedForLog.push("log");
+        } catch (err) {
+          logger.warn(`Automod default log failed in rule "${ruleName}" (guild ${pluginData.guild.id}): ${err}`);
+        }
       }
     }
 

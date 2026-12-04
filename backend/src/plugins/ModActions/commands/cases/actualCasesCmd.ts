@@ -18,6 +18,17 @@ import { getGuildPrefix } from "../../../../utils/getGuildPrefix.js";
 import { CasesPlugin } from "../../../Cases/CasesPlugin.js";
 import { ModActionsPluginType } from "../../types.js";
 
+/** Case types listed by `cases` when no type filters are given (Deleted and Softban cases aren't listed) */
+export const defaultCaseListTypes: readonly CaseTypes[] = [
+  CaseTypes.Note,
+  CaseTypes.Warn,
+  CaseTypes.Mute,
+  CaseTypes.Unmute,
+  CaseTypes.Kick,
+  CaseTypes.Ban,
+  CaseTypes.Unban,
+];
+
 const casesPerPage = 5;
 const userCasesLinesPerPage = 10;
 const maxExpandedCases = 8;
@@ -251,15 +262,7 @@ export async function actualCasesCmd(
     : null;
   const modName = modId ? (mod instanceof UnknownUser ? modId : renderUsername(mod!)) : renderUsername(author);
 
-  const allTypes = [
-    CaseTypes.Note,
-    CaseTypes.Warn,
-    CaseTypes.Mute,
-    CaseTypes.Unmute,
-    CaseTypes.Kick,
-    CaseTypes.Ban,
-    CaseTypes.Unban,
-  ];
+  const allTypes = [...defaultCaseListTypes];
   let typesToShow: CaseTypes[] = [];
 
   if (notes) typesToShow.push(CaseTypes.Note);

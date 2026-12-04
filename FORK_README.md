@@ -72,13 +72,13 @@ Richer delete logs for messages that used **custom emotes** or **stickers**, and
 
 **Other:** `EMOJI_*` / `STICKER_*` guild emoji/sticker audit events are logged when those events are wired (see `LogsPlugin` events).
 
-**URL unfurls in log text:** Many log and Automod templates run text through a helper that inserts a **zero-width space** after `http(s)://` on bare URLs and on Discord invite / message-jump hosts, so Discord embeds unfurl less often while links still work when copied or opened.
+**Invite links in log text:** Many log and Automod templates run user text through a helper that inserts a **zero-width space** into Discord invite hosts (`discord.gg`, `discord(app).com/invite/`), so logged invites don't embed or become clickable. Other URLs are left alone: message jump links (e.g. `{originalMessageLink}`, `{reply.link}`) are raw, and attachment URLs in message summaries are wrapped in `<...>` to suppress previews.
 
 ---
 
-## Utility: `!!info` user view + Cases button
+## Utility: `!!userinfo` / `!!info` user view + Cases button
 
-When **`!!info`** resolves to a user and **`can_userinfo`** applies, the bot may attach a **Cases** button if that user has **any case**. The button opens the same compact cases flow as elsewhere (ephemeral, paginated **Previous** / **Next** where needed).
+On **`!!userinfo`**, and on **`!!info`** when it resolves to a user (with **`can_userinfo`**), the bot attaches a **Cases** button if that user has at least one case the compact cases list would show (non-hidden, excluding Deleted/Softban). The button opens the same compact cases flow as elsewhere (ephemeral, paginated **Previous** / **Next** where needed; requires `can_view`). Search results (including `info_on_single_result`) don't get the button.
 
 **Also used by:** Automod **`staff_alert`** User Info button (`prepareUserInfoCasesPayload` / `attachUserInfoCasesButtonCollector`).
 
@@ -88,7 +88,7 @@ When **`!!info`** resolves to a user and **`can_userinfo`** applies, the bot may
 
 ## Mod actions: cases UI buttons
 
-User-targeted **cases** lists (commands and compact interaction flows) use **`createPaginatedMessage`**: when there is more than one page, **Previous** / **Next** buttons appear. Expanded single-case flows remain where configured.
+**Cases** lists, both user-targeted and moderator-targeted (cases by a mod), in commands and compact interaction flows, use **`createPaginatedMessage`**: when there is more than one page, **Previous** / **Next** buttons appear. Expanded single-case flows remain where configured.
 
 ---
 

@@ -6,6 +6,7 @@ import { canActOn, deleteContextResponse, isContextInteraction, sendContextRespo
 import { noop } from "../../../../utils.js";
 import { LogsPlugin } from "../../../Logs/LogsPlugin.js";
 import { MutesPlugin } from "../../../Mutes/MutesPlugin.js";
+import { confirmUnresolvedSnippets } from "../../../../utils/confirmUnresolvedSnippets.js";
 import { handleAttachmentLinkDetectionAndGetRestriction } from "../../functions/attachmentLinkReaction.js";
 import {
   formatReasonWithAttachments,
@@ -31,8 +32,12 @@ export async function actualMassMuteCmd(
     return;
   }
 
+  if (!(await confirmUnresolvedSnippets(pluginData, reason, context, author.id))) {
+    return;
+  }
+
   const muteReason = await formatReasonWithMessageLinkForAttachments(pluginData, reason, context, attachments);
-  const muteReasonWithAttachments = formatReasonWithAttachments(reason, attachments);
+  const muteReasonWithAttachments = await formatReasonWithAttachments(pluginData, reason, attachments);
 
   // Verify we can act upon all users
   for (const userId of userIds) {

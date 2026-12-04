@@ -66,6 +66,7 @@ export const MutesPlugin = guildPlugin<MutesPluginType>()({
     return {
       muteUser: makePublicFn(pluginData, muteUser),
       unmuteUser: makePublicFn(pluginData, unmuteUser),
+      getMuteRole: () => pluginData.config.get().mute_role,
       hasMutedRole: (member: GuildMember) => {
         const muteRole = pluginData.config.get().mute_role;
         return muteRole ? member.roles.cache.has(muteRole as Snowflake) : false;

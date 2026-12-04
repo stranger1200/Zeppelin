@@ -1,4 +1,4 @@
-import { GuildTextBasedChannel, User } from "discord.js";
+import { EmbedType, GuildTextBasedChannel, User } from "discord.js";
 import { GuildPluginData } from "vety";
 import moment from "moment-timezone";
 import { LogType } from "../../../data/LogType.js";
@@ -8,6 +8,7 @@ import {
   getCustomEmojiUrlsInMessage,
   getStickerUrlsFromMessage,
   messageSummary,
+  sanitizePollText,
   UnknownUser,
   useMediaUrls,
 } from "../../../utils.js";
@@ -42,7 +43,7 @@ export async function logMessageDelete(pluginData: GuildPluginData<LogsPluginTyp
   const config = pluginData.config.get();
   const timestampFormat = config.timestamp_format ?? undefined;
 
-  const { originalMessageLink, forwardLink, forwardTimestamp, forwardSummary, reply } =
+  const { originalMessageLink, forwardLink, forwardTimestamp, forwardSummary, replyInfo, reply } =
     await getMessageReplyLogInfo(pluginData, data.message);
   const logType = data.logType ?? getMessageDeleteLogType(data.message);
 
@@ -50,7 +51,7 @@ export async function logMessageDelete(pluginData: GuildPluginData<LogsPluginTyp
     | { poll?: { question?: { text?: string }; answers?: Array<{ text?: string }> } }
     | undefined;
   const poll = data.message.data.poll ?? snapshot?.poll;
-  const pollQuestion = poll?.question?.text ?? "";
+  const pollQuestion = sanitizePollText(poll?.question?.text ?? "");
   const maxEmoteLinks = config.max_emote_links ?? 10;
   const emoteLinkSeparator = config.emote_link_separator ?? "";
   const stickerLinkSeparator = config.sticker_link_separator ?? " ";
@@ -61,9 +62,7 @@ export async function logMessageDelete(pluginData: GuildPluginData<LogsPluginTyp
 
   const isForward = forwardLink.length > 0;
   const originalMessageLinkFormatted =
-    isForward && originalMessageLink
-      ? originalMessageLinkFormat.replace(/\{link\}/g, originalMessageLink)
-      : "";
+    isForward && originalMessageLink ? originalMessageLinkFormat.replace(/\{link\}/g, originalMessageLink) : "";
 
   const emoteUrls = getCustomEmojiUrlsInMessage(data.message).slice(0, maxEmoteLinks);
   const wrap = (url: string) => (url ? `<${url}>` : "");
@@ -75,12 +74,19 @@ export async function logMessageDelete(pluginData: GuildPluginData<LogsPluginTyp
   const pollAnswersArr = Array.from(poll?.answers ?? [], (a) => a?.text ?? "").filter((t) => t !== "");
   const pollAnswersJoined = pollAnswersArr
     .map((text, i) =>
-      pollAnswerFormat.replace(/\{n\}/g, String(i + 1)).replace(/\{text\}/g, text),
+      pollAnswerFormat.replace(/\{n\}/g, String(i + 1)).replace(/\{text\}/g, () => sanitizePollText(text)),
     )
     .join(pollAnswerSeparator);
   const pollAnswersFormatted = pollAnswersArr.length ? pollAnswerPrefix + pollAnswersJoined : "";
 
-  const isStickerLogType = logType === LogType.MESSAGE_DELETE_STICKER;
+  // Sticker-only messages: skip the "<no text content>" summary unless there's text, attachments or a rich embed
+  const summarySource = isForward ? data.message.data.message_snapshots?.[0]?.message : data.message.data;
+  const hasSummaryContent = Boolean(
+    summarySource?.content ||
+    summarySource?.attachments?.length ||
+    summarySource?.embeds?.some((e) => e.type === EmbedType.Rich),
+  );
+  const omitSummary = logType === LogType.MESSAGE_DELETE_STICKER && !hasSummaryContent;
 
   return log(
     pluginData,
@@ -89,11 +95,7 @@ export async function logMessageDelete(pluginData: GuildPluginData<LogsPluginTyp
       user: userToTemplateSafeUser(data.user),
       channel: channelToTemplateSafeChannel(data.channel),
       message: savedMessageToTemplateSafeSavedMessage(data.message),
-      messageSummaryText: isStickerLogType
-        ? ""
-        : isForward
-          ? forwardSummary
-          : messageSummary(data.message),
+      messageSummaryText: omitSummary ? "" : isForward ? forwardSummary : messageSummary(data.message),
       messageDate: pluginData
         .getPlugin(TimeAndDatePlugin)
         .inGuildTz(moment.utc(data.message.data.timestamp, "x"))
@@ -102,6 +104,7 @@ export async function logMessageDelete(pluginData: GuildPluginData<LogsPluginTyp
       forwardLink,
       forwardTimestamp,
       forwardSummary,
+      replyInfo,
       reply,
       pollQuestion,
       emoteLinks,

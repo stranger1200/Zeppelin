@@ -1,4 +1,6 @@
+import { SendableChannels } from "discord.js";
 import { commandTypeHelpers as ct } from "../../../commandTypes.js";
+import { createChunkedMessage } from "../../../utils.js";
 import { getConfigSnippets } from "../configSnippetsStore.js";
 import { caseSnippetsCmd } from "../types.js";
 
@@ -38,16 +40,22 @@ export const SnippetSourceCmd = caseSnippetsCmd({
     const configSnippets = getConfigSnippets(pluginData.guild.id);
     const configText = configSnippets[name];
     if (configText !== undefined) {
-      void msg.channel.send(`Snippet source:\n\`\`\`${configText}\`\`\``);
+      void sendSnippetSource(msg.channel, configText);
       return;
     }
 
     const existing = await pluginData.state.snippets.get(name);
     if (existing) {
-      void msg.channel.send(`Snippet source:\n\`\`\`${existing.text}\`\`\``);
+      void sendSnippetSource(msg.channel, existing.text);
       return;
     }
 
     void pluginData.state.common.sendErrorMessage(msg, `No snippet named \`${name}\` exists`);
   },
 });
+
+function sendSnippetSource(channel: SendableChannels, text: string) {
+  // Break up code block delimiters in the snippet text so it can't escape the code block
+  const safeText = text.replace(/```/g, "`\u200b`\u200b`");
+  return createChunkedMessage(channel, `Snippet source:\n\`\`\`\n${safeText}\n\`\`\``, { parse: [] });
+}

@@ -36,7 +36,7 @@ export async function actualKickCmd(
     return;
   }
 
-  if (!await confirmUnresolvedSnippets(pluginData.guild.id, reason, context, author.id)) {
+  if (!(await confirmUnresolvedSnippets(pluginData, reason, context, author.id))) {
     return;
   }
 
@@ -60,7 +60,7 @@ export async function actualKickCmd(
   }
 
   const formattedReason = await formatReasonWithMessageLinkForAttachments(pluginData, reason, context, attachments);
-  const formattedReasonWithAttachments = formatReasonWithAttachments(reason, attachments);
+  const formattedReasonWithAttachments = await formatReasonWithAttachments(pluginData, reason, attachments);
 
   const kickResult = await kickMember(pluginData, memberToKick, formattedReason, formattedReasonWithAttachments, {
     contactMethods,

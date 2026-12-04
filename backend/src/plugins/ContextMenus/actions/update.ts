@@ -4,6 +4,7 @@ import { CaseTypes } from "../../../data/CaseTypes.js";
 import { Case } from "../../../data/entities/Case.js";
 import { CasesPlugin } from "../../Cases/CasesPlugin.js";
 import { LogsPlugin } from "../../Logs/LogsPlugin.js";
+import { resolveCaseSnippets } from "../../../utils/resolveCaseSnippets.js";
 import { ContextMenuPluginType } from "../types.js";
 
 export async function updateAction(
@@ -12,6 +13,8 @@ export async function updateAction(
   theCase: Case,
   value: string,
 ) {
+  value = await resolveCaseSnippets(pluginData.guild.id, value);
+
   const casesPlugin = pluginData.getPlugin(CasesPlugin);
   await casesPlugin.createCaseNote({
     caseId: theCase.case_number,

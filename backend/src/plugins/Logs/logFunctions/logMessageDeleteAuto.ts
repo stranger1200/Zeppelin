@@ -7,6 +7,7 @@ import {
   getCustomEmojiUrlsInMessage,
   getStickerUrlsFromMessage,
   messageSummary,
+  sanitizePollText,
   UnknownUser,
   useMediaUrls,
 } from "../../../utils.js";
@@ -37,7 +38,7 @@ export async function logMessageDeleteAuto(
     }
   }
 
-  const { originalMessageLink, forwardLink, forwardTimestamp, forwardSummary, reply } =
+  const { originalMessageLink, forwardLink, forwardTimestamp, forwardSummary, replyInfo, reply } =
     await getMessageReplyLogInfo(pluginData, data.message);
 
   const config = pluginData.config.get();
@@ -49,16 +50,14 @@ export async function logMessageDeleteAuto(
 
   const isForward = forwardLink.length > 0;
   const originalMessageLinkFormatted =
-    isForward && originalMessageLink
-      ? originalMessageLinkFormat.replace(/\{link\}/g, originalMessageLink)
-      : "";
+    isForward && originalMessageLink ? originalMessageLinkFormat.replace(/\{link\}/g, originalMessageLink) : "";
   const pollAnswerFormat = config.poll_answer_format ?? "Answer {n}: `{text}`";
   const pollAnswerPrefix = config.poll_answer_prefix ?? ", ";
   const snapshot = data.message.data.message_snapshots?.[0]?.message as
     | { poll?: { question?: { text?: string }; answers?: Array<{ text?: string }> } }
     | undefined;
   const poll = data.message.data.poll ?? snapshot?.poll;
-  const pollQuestion = poll?.question?.text ?? "";
+  const pollQuestion = sanitizePollText(poll?.question?.text ?? "");
 
   const emoteUrls = getCustomEmojiUrlsInMessage(data.message).slice(0, maxEmoteLinks);
   const wrap = (url: string) => (url ? `<${url}>` : "");
@@ -70,7 +69,7 @@ export async function logMessageDeleteAuto(
   const pollAnswersArr = Array.from(poll?.answers ?? [], (a) => a?.text ?? "").filter((t) => t !== "");
   const pollAnswersJoined = pollAnswersArr
     .map((text, i) =>
-      pollAnswerFormat.replace(/\{n\}/g, String(i + 1)).replace(/\{text\}/g, text),
+      pollAnswerFormat.replace(/\{n\}/g, String(i + 1)).replace(/\{text\}/g, () => sanitizePollText(text)),
     )
     .join(pollAnswerSeparator);
   const pollAnswersFormatted = pollAnswersArr.length ? pollAnswerPrefix + pollAnswersJoined : "";
@@ -88,6 +87,7 @@ export async function logMessageDeleteAuto(
       forwardLink,
       forwardTimestamp,
       forwardSummary,
+      replyInfo,
       reply,
       pollQuestion,
       emoteLinks,

@@ -15,6 +15,8 @@ export interface MessageReplyLogInfo {
   forwardLink: string;
   forwardTimestamp: string;
   forwardSummary: string;
+  /** Pre-formatted reply info for normal replies (empty for forwards) */
+  replyInfo: string;
   reply: TemplateSafeValueContainer | null;
 }
 
@@ -27,7 +29,14 @@ export async function getMessageReplyLogInfo(
 ): Promise<MessageReplyLogInfo> {
   const reference = message.data.reference;
   if (!reference?.messageId || !reference.channelId) {
-    return { originalMessageLink: "", forwardLink: "", forwardTimestamp: "", forwardSummary: "", reply: null };
+    return {
+      originalMessageLink: "",
+      forwardLink: "",
+      forwardTimestamp: "",
+      forwardSummary: "",
+      replyInfo: "",
+      reply: null,
+    };
   }
 
   const isForward = reference.type === MESSAGE_REFERENCE_TYPE_FORWARD;
@@ -36,6 +45,7 @@ export async function getMessageReplyLogInfo(
   let summary = "";
   let timestampMs: number | null = null;
   let templateSafeMessage: TemplateSafeSavedMessage | null = null;
+  let replyInfo = "";
 
   // For forwards, use the snapshot from the current message (we have it saved). Don't fetch the
   // referenced message—it may be in another guild.
@@ -62,6 +72,12 @@ export async function getMessageReplyLogInfo(
       summary = messageSummary(referencedMessage);
       templateSafeMessage = savedMessageToTemplateSafeSavedMessage(referencedMessage);
     }
+
+    if (!isForward) {
+      replyInfo = `\n**Replied To:** [Jump to message](${link})`;
+      if (timestamp) replyInfo += ` (posted at ${timestamp})`;
+      if (summary) replyInfo += `\n${summary}`;
+    }
   }
 
   const reply = new TemplateSafeValueContainer({
@@ -77,6 +93,7 @@ export async function getMessageReplyLogInfo(
     forwardLink: isForward ? link : "",
     forwardTimestamp: isForward ? (timestamp ?? "") : "",
     forwardSummary: isForward ? summary : "",
+    replyInfo,
     reply,
   };
 }

@@ -92,3 +92,6 @@ config-errors.txt
 # Legacy data folders
 /docker/development/data
 /docker/production/data
+
+# Personal guild config (see zeppelin-config.example.yaml)
+zeppelin-config-paste.yaml

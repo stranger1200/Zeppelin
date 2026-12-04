@@ -27,7 +27,13 @@ export async function formatReasonWithMessageLinkForAttachments(
   return ((reason || "") + " " + attachmentsMessage.url).trim();
 }
 
-export function formatReasonWithAttachments(reason: string, attachments: Attachment[]) {
+export async function formatReasonWithAttachments(
+  pluginData: GuildPluginData<ModActionsPluginType>,
+  reason: string,
+  attachments: Attachment[],
+) {
+  reason = await resolveCaseSnippets(pluginData.guild.id, reason);
+
   const attachmentUrls = attachments.map((a) => a.url);
   return ((reason || "") + " " + attachmentUrls.join(" ")).trim();
 }

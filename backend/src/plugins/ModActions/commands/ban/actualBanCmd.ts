@@ -36,13 +36,13 @@ export async function actualBanCmd(
     return;
   }
 
-  if (!await confirmUnresolvedSnippets(pluginData.guild.id, reason, context, author.id)) {
+  if (!(await confirmUnresolvedSnippets(pluginData, reason, context, author.id))) {
     return;
   }
 
   const memberToBan = await resolveMember(pluginData.client, pluginData.guild, user.id);
   const formattedReason = await formatReasonWithMessageLinkForAttachments(pluginData, reason, context, attachments);
-  const formattedReasonWithAttachments = formatReasonWithAttachments(reason, attachments);
+  const formattedReasonWithAttachments = await formatReasonWithAttachments(pluginData, reason, attachments);
 
   // acquire a lock because of the needed user-inputs below (if banned/not on server)
   const lock = await pluginData.locks.acquire(banLock(user));

@@ -63,7 +63,7 @@ export type TLogChannelMap = z.infer<typeof zLogChannelMap>;
 
 export const zLogsConfig: z.ZodType<{
   channels: z.infer<typeof zLogChannelMap>;
-  format: Partial<z.infer<typeof zLogFormats>>;
+  format: z.infer<typeof zLogFormats>;
   ping_user: boolean;
   allow_user_mentions: boolean;
   timestamp_format: string | null;
@@ -77,7 +77,7 @@ export const zLogsConfig: z.ZodType<{
   original_message_link_format: string;
 }> = z.strictObject({
   channels: zLogChannelMap.default({}),
-  format: zLogFormats.partial().default({}),
+  format: zLogFormats.prefault({}),
   // Legacy/deprecated, if below is false mentions wont actually ping. In case you really want the old behavior, set below to true
   ping_user: z.boolean().default(true),
   allow_user_mentions: z.boolean().default(false),
@@ -273,6 +273,7 @@ export const LogTypeData = z.object({
     forwardLink: z.string(),
     forwardTimestamp: z.string(),
     forwardSummary: z.string(),
+    replyInfo: z.string(),
     reply: z.instanceof(TemplateSafeValueContainer).nullable(),
     pollQuestion: z.string(),
     emoteLinks: z.string(),
@@ -290,6 +291,7 @@ export const LogTypeData = z.object({
     forwardLink: z.string(),
     forwardTimestamp: z.string(),
     forwardSummary: z.string(),
+    replyInfo: z.string(),
     reply: z.instanceof(TemplateSafeValueContainer).nullable(),
     pollQuestion: z.string(),
     emoteLinks: z.string(),
@@ -307,6 +309,7 @@ export const LogTypeData = z.object({
     forwardLink: z.string(),
     forwardTimestamp: z.string(),
     forwardSummary: z.string(),
+    replyInfo: z.string(),
     reply: z.instanceof(TemplateSafeValueContainer).nullable(),
     pollQuestion: z.string(),
     emoteLinks: z.string(),
@@ -583,6 +586,7 @@ export const LogTypeData = z.object({
     forwardLink: z.string(),
     forwardTimestamp: z.string(),
     forwardSummary: z.string(),
+    replyInfo: z.string(),
     reply: z.instanceof(TemplateSafeValueContainer).nullable(),
     pollQuestion: z.string(),
     emoteLinks: z.string(),

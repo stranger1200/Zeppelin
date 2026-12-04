@@ -2,6 +2,7 @@ import { Attachment, ChatInputCommandInteraction, Message, User } from "discord.
 import { GuildPluginData } from "vety";
 import { CaseTypes } from "../../../data/CaseTypes.js";
 import { Case } from "../../../data/entities/Case.js";
+import { confirmUnresolvedSnippets } from "../../../utils/confirmUnresolvedSnippets.js";
 import { CasesPlugin } from "../../Cases/CasesPlugin.js";
 import { LogsPlugin } from "../../Logs/LogsPlugin.js";
 import { ModActionsPluginType } from "../types.js";
@@ -34,6 +35,10 @@ export async function updateCase(
   }
 
   if (await handleAttachmentLinkDetectionAndGetRestriction(pluginData, context, note)) {
+    return;
+  }
+
+  if (!(await confirmUnresolvedSnippets(pluginData, note, context, author.id))) {
     return;
   }
 

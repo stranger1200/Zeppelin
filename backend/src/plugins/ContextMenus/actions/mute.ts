@@ -13,6 +13,7 @@ import { humanizeDuration } from "../../../humanizeDuration.js";
 import { logger } from "../../../logger.js";
 import { canActOn } from "../../../pluginUtils.js";
 import { convertDelayStringToMS } from "../../../utils.js";
+import { resolveCaseSnippets } from "../../../utils/resolveCaseSnippets.js";
 import { CaseArgs } from "../../Cases/types.js";
 import { LogsPlugin } from "../../Logs/LogsPlugin.js";
 import { ModActionsPlugin } from "../../ModActions/ModActionsPlugin.js";
@@ -55,6 +56,10 @@ async function muteAction(
       components: [],
     });
     return;
+  }
+
+  if (reason) {
+    reason = await resolveCaseSnippets(pluginData.guild.id, reason);
   }
 
   const caseArgs: Partial<CaseArgs> = {

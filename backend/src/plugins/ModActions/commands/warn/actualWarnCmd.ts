@@ -27,13 +27,13 @@ export async function actualWarnCmd(
     return;
   }
 
-  if (!await confirmUnresolvedSnippets(pluginData.guild.id, reason, context, authorId)) {
+  if (!(await confirmUnresolvedSnippets(pluginData, reason, context, authorId))) {
     return;
   }
 
   const config = pluginData.config.get();
   const formattedReason = await formatReasonWithMessageLinkForAttachments(pluginData, reason, context, attachments);
-  const formattedReasonWithAttachments = formatReasonWithAttachments(reason, attachments);
+  const formattedReasonWithAttachments = await formatReasonWithAttachments(pluginData, reason, attachments);
 
   const casesPlugin = pluginData.getPlugin(CasesPlugin);
   const priorWarnAmount = await casesPlugin.getCaseTypeAmountForUserId(memberToWarn.id, CaseTypes.Warn);

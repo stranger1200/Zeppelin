@@ -11,6 +11,7 @@ import { GuildPluginData } from "vety";
 import { logger } from "../../../logger.js";
 import { canActOn } from "../../../pluginUtils.js";
 import { renderUserUsername } from "../../../utils.js";
+import { resolveCaseSnippets } from "../../../utils/resolveCaseSnippets.js";
 import { CaseArgs } from "../../Cases/types.js";
 import { ModActionsPlugin } from "../../ModActions/ModActionsPlugin.js";
 import { MODAL_TIMEOUT } from "../commands/ModMenuUserCtxCmd.js";
@@ -50,6 +51,10 @@ async function warnAction(
       components: [],
     });
     return;
+  }
+
+  if (reason) {
+    reason = await resolveCaseSnippets(pluginData.guild.id, reason);
   }
 
   const caseArgs: Partial<CaseArgs> = {

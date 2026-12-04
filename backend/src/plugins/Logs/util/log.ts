@@ -19,6 +19,20 @@ interface ExclusionData {
   messageTextContent?: string | null;
 }
 
+/** Sub-types that also match their parent type in channel include/exclude lists */
+const LOG_TYPE_PARENT_ALIASES: Partial<Record<keyof typeof LogType, keyof typeof LogType>> = {
+  MESSAGE_DELETE_POLL: "MESSAGE_DELETE",
+  MESSAGE_DELETE_STICKER: "MESSAGE_DELETE",
+  CENSOR_FORWARD: "CENSOR",
+  CENSOR_POLL: "CENSOR",
+};
+
+function logTypeListMatches(list: string[], typeStr: string): boolean {
+  if (list.includes(typeStr)) return true;
+  const parent = LOG_TYPE_PARENT_ALIASES[typeStr as keyof typeof LogType];
+  return parent != null && list.includes(parent);
+}
+
 const DEFAULT_BATCH_TIME = 1000;
 const MIN_BATCH_TIME = 250;
 const MAX_BATCH_TIME = 5000;
@@ -100,8 +114,8 @@ export async function log<TLogType extends keyof ILogTypeData>(
     const channel = pluginData.guild.channels.cache.get(channelId as Snowflake);
     if (!channel?.isTextBased()) continue;
     if (pluginData.state.channelCooldowns.isOnCooldown(channelId)) continue;
-    if (opts.include?.length && !opts.include.includes(typeStr)) continue;
-    if (opts.exclude && opts.exclude.includes(typeStr)) continue;
+    if (opts.include?.length && !logTypeListMatches(opts.include, typeStr)) continue;
+    if (opts.exclude && logTypeListMatches(opts.exclude, typeStr)) continue;
     if (await shouldExclude(pluginData, opts, exclusionData)) continue;
 
     const message = await getLogMessage(pluginData, type, data, {

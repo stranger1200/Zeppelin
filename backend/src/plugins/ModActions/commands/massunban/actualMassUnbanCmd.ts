@@ -2,10 +2,16 @@ import { Attachment, ChatInputCommandInteraction, GuildMember, Message, Snowflak
 import { GuildPluginData } from "vety";
 import { CaseTypes } from "../../../../data/CaseTypes.js";
 import { LogType } from "../../../../data/LogType.js";
-import { deleteContextResponse, isContextInteraction, sendContextResponse } from "../../../../pluginUtils.js";
+import {
+  deleteContextResponse,
+  getConfigForContext,
+  isContextInteraction,
+  sendContextResponse,
+} from "../../../../pluginUtils.js";
 import { MINUTES, noop } from "../../../../utils.js";
 import { CasesPlugin } from "../../../Cases/CasesPlugin.js";
 import { LogsPlugin } from "../../../Logs/LogsPlugin.js";
+import { confirmUnresolvedSnippets } from "../../../../utils/confirmUnresolvedSnippets.js";
 import { handleAttachmentLinkDetectionAndGetRestriction } from "../../functions/attachmentLinkReaction.js";
 import { formatReasonWithMessageLinkForAttachments } from "../../functions/formatReasonForAttachments.js";
 import { ignoreEvent } from "../../functions/ignoreEvent.js";
@@ -30,10 +36,15 @@ export async function actualMassUnbanCmd(
     return;
   }
 
+  if (!(await confirmUnresolvedSnippets(pluginData, reason, context, author.id))) {
+    return;
+  }
+
   const unbanReason = await formatReasonWithMessageLinkForAttachments(pluginData, reason, context, attachments);
 
   // Ignore automatic unban cases and logs for these users
-  // We'll create our own cases below and post a single "mass unbanned" log instead
+  // We'll create our own cases below and post a single "mass unbanned" log instead.
+  // Individual cases are only posted to the case log if mass_action_individual_case_logs is enabled.
   userIds.forEach((userId) => {
     // Use longer timeouts since this can take a while
     ignoreEvent(pluginData, IgnoredEventType.Unban, userId, 2 * MINUTES);
@@ -46,6 +57,7 @@ export async function actualMassUnbanCmd(
   // Unban each user and count failed unbans (if any)
   const failedUnbans: Array<{ userId: string; reason: UnbanFailReasons }> = [];
   const casesPlugin = pluginData.getPlugin(CasesPlugin);
+  const messageConfig = await getConfigForContext(pluginData.config, context);
   for (const userId of userIds) {
     if (!(await isBanned(pluginData, userId))) {
       failedUnbans.push({ userId, reason: UnbanFailReasons.NOT_BANNED });
@@ -60,7 +72,7 @@ export async function actualMassUnbanCmd(
         modId: author.id,
         type: CaseTypes.Unban,
         reason: `Mass unban: ${unbanReason}`,
-        postInCaseLogOverride: true,
+        postInCaseLogOverride: messageConfig.mass_action_individual_case_logs,
       });
     } catch {
       failedUnbans.push({ userId, reason: UnbanFailReasons.UNBAN_FAILED });

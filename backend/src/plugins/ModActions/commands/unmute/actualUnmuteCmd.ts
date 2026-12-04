@@ -22,7 +22,7 @@ export async function actualUnmuteCmd(
     return;
   }
 
-  if (!await confirmUnresolvedSnippets(pluginData.guild.id, reason, context, mod.id)) {
+  if (!(await confirmUnresolvedSnippets(pluginData, reason, context, ppId ?? mod.id))) {
     return;
   }
 

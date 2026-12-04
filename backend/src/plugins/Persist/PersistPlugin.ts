@@ -1,5 +1,6 @@
 import { guildPlugin } from "vety";
 import { GuildLogs } from "../../data/GuildLogs.js";
+import { GuildMutes } from "../../data/GuildMutes.js";
 import { GuildPersistedData } from "../../data/GuildPersistedData.js";
 import { LogsPlugin } from "../Logs/LogsPlugin.js";
 import { RoleManagerPlugin } from "../RoleManager/RoleManagerPlugin.js";
@@ -24,5 +25,6 @@ export const PersistPlugin = guildPlugin<PersistPluginType>()({
 
     state.persistedData = GuildPersistedData.getGuildInstance(guild.id);
     state.logs = new GuildLogs(guild.id);
+    state.mutes = GuildMutes.getGuildInstance(guild.id);
   },
 });

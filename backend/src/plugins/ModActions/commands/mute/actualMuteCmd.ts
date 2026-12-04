@@ -39,10 +39,9 @@ export async function actualMuteCmd(
     return;
   }
 
-  if (!await confirmUnresolvedSnippets(pluginData.guild.id, reason, context, mod.id)) {
+  if (!(await confirmUnresolvedSnippets(pluginData, reason, context, ppId ?? mod.id))) {
     return;
   }
-
 
   const timeUntilUnmute = time && humanizeDuration(time);
   const formattedReason =
@@ -50,7 +49,9 @@ export async function actualMuteCmd(
       ? await formatReasonWithMessageLinkForAttachments(pluginData, reason ?? "", context, attachments)
       : undefined;
   const formattedReasonWithAttachments =
-    reason || attachments.length > 0 ? formatReasonWithAttachments(reason ?? "", attachments) : undefined;
+    reason || attachments.length > 0
+      ? await formatReasonWithAttachments(pluginData, reason ?? "", attachments)
+      : undefined;
 
   let muteResult: MuteResult;
   const mutesPlugin = pluginData.getPlugin(MutesPlugin);

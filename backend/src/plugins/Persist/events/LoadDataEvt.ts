@@ -1,12 +1,14 @@
 import { GuildMember, PermissionFlagsBits } from "discord.js";
 import { GuildPluginData } from "vety";
 import { intersection } from "lodash-es";
+import moment from "moment-timezone";
 import { PersistedData } from "../../../data/entities/PersistedData.js";
 import { SECONDS } from "../../../utils.js";
 import { canAssignRole } from "../../../utils/canAssignRole.js";
 import { getMissingPermissions } from "../../../utils/getMissingPermissions.js";
 import { missingPermissionError } from "../../../utils/missingPermissionError.js";
 import { LogsPlugin } from "../../Logs/LogsPlugin.js";
+import { MutesPlugin } from "../../Mutes/MutesPlugin.js";
 import { RoleManagerPlugin } from "../../RoleManager/RoleManagerPlugin.js";
 import { PersistPluginType, persistEvt } from "../types.js";
 
@@ -85,6 +87,16 @@ export const LoadDataEvt = persistEvt({
           });
           return;
         }
+      }
+    }
+
+    // Don't restore the mute role if the member's mute has ended (e.g. it expired while they were away)
+    const muteRole = pluginData.hasPlugin(MutesPlugin) ? pluginData.getPlugin(MutesPlugin).getMuteRole() : null;
+    if (muteRole && persistedData.roles.includes(muteRole)) {
+      const mute = await pluginData.state.mutes.findExistingMuteForUserId(member.id);
+      const isMuted = mute != null && (!mute.expires_at || moment.utc(mute.expires_at).isAfter(moment.utc()));
+      if (!isMuted) {
+        persistedData.roles = persistedData.roles.filter((roleId) => roleId !== muteRole);
       }
     }
 

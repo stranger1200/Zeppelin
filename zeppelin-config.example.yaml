@@ -1,10 +1,11 @@
 # Zeppelin guild config - paste into dashboard Config tab
-# Replace MUTE_ROLE_ID with your server's mute role ID
+# Example config. Copy to zeppelin-config-paste.yaml (gitignored) and replace the
+# placeholder IDs (YOUR_USER_ID, MUTE_ROLE_ID, *_CHANNEL_ID) with your server's IDs.
 
 prefix: "!!"
 
 levels:
-  "484526479770910728": 1000
+  "YOUR_USER_ID": 1000
   # Add role IDs for level-based permissions:
   # "ROLE_ID": 100  # admin
   # "ROLE_ID": 50   # mod
@@ -51,7 +52,7 @@ plugins:
       message_on_warn: true
       message_on_kick: true
       message_on_ban: true
-      message_channel: "1485448853774929950"
+      message_channel: "MOD_MESSAGE_CHANNEL_ID"
       warn_message: |
         You have been warned on **{guildName}**.
         **Reason:** {reason}
@@ -90,12 +91,12 @@ plugins:
 
   mutes:
     config:
-      mute_role: "1485466693336698890"
+      mute_role: "MUTE_ROLE_ID"
       dm_on_mute: true
       dm_on_update: true
       message_on_mute: true
       message_on_update: true
-      message_channel: "1485448853774929950"
+      message_channel: "MOD_MESSAGE_CHANNEL_ID"
       mute_message: "You have been muted on **{guildName}**.\n**Reason:** {reason}"
       timed_mute_message: "You have been muted for **{time}** on **{guildName}**.\n**Reason:** {reason}"
       remove_roles_on_mute: true
@@ -107,7 +108,7 @@ plugins:
 
   cases:
     config:
-      case_log_channel: "1485448853774929950"
+      case_log_channel: "CASE_LOG_CHANNEL_ID"
       log_automatic_actions: true
       show_relative_times: true
 
@@ -118,7 +119,7 @@ plugins:
       poll_answer_format: "Answer {n}: `{text}`"  # {n} = number, {text} = answer. Use "{text}" for no numbering
       poll_answer_prefix: ", "
       channels:
-        "1485448853774929950":
+        "LOG_CHANNEL_ID":
           exclude_bots: false
       format:
         MEMBER_WARN: "{timestamp} ⚠️ {userMention(member)} was warned by {userMention(mod)}"

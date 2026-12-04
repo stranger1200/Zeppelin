@@ -1,6 +1,7 @@
 import { BasePluginType, guildPluginEventListener } from "vety";
 import { z } from "zod";
 import { GuildLogs } from "../../data/GuildLogs.js";
+import { GuildMutes } from "../../data/GuildMutes.js";
 import { GuildPersistedData } from "../../data/GuildPersistedData.js";
 import { zSnowflake } from "../../utils.js";
 
@@ -15,6 +16,7 @@ export interface PersistPluginType extends BasePluginType {
   state: {
     persistedData: GuildPersistedData;
     logs: GuildLogs;
+    mutes: GuildMutes;
   };
 }
 

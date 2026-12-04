@@ -27,12 +27,12 @@ export async function actualForceBanCmd(
     return;
   }
 
-  if (!await confirmUnresolvedSnippets(pluginData.guild.id, reason, context, authorId)) {
+  if (!(await confirmUnresolvedSnippets(pluginData, reason, context, authorId))) {
     return;
   }
 
   const formattedReason = await formatReasonWithMessageLinkForAttachments(pluginData, reason, context, attachments);
-  const formattedReasonWithAttachments = formatReasonWithAttachments(reason, attachments);
+  const formattedReasonWithAttachments = await formatReasonWithAttachments(pluginData, reason, attachments);
 
   ignoreEvent(pluginData, IgnoredEventType.Ban, user.id);
   pluginData.state.serverLogs.ignoreLog(LogType.MEMBER_BAN, user.id);

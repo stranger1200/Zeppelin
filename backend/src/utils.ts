@@ -10,6 +10,7 @@ import {
   EmbedType,
   Emoji,
   escapeCodeBlock,
+  escapeMarkdown,
   Guild,
   GuildBasedChannel,
   GuildChannel,
@@ -40,7 +41,7 @@ import tlds from "tlds" with { type: "json" };
 import tmp from "tmp";
 import { URL } from "url";
 import { z, ZodError, ZodPipe, ZodRecord, ZodString, ZodTransform } from "zod";
-import { ISavedMessageAttachmentData, SavedMessage } from "./data/entities/SavedMessage.js";
+import { SavedMessage } from "./data/entities/SavedMessage.js";
 import { delayStringMultipliers, humanizeDuration } from "./humanizeDuration.js";
 import { getProfiler } from "./profiler.js";
 import { SimpleCache } from "./SimpleCache.js";
@@ -687,7 +688,14 @@ export function getCustomEmojiUrlsInMessage(msg: SavedMessage): string[] {
       }
     }
   };
-  const scanData = (data: { content?: string | null; embeds?: Array<{ title?: string | null; description?: string | null; fields?: Array<{ name?: string; value?: string }> }> }) => {
+  const scanData = (data: {
+    content?: string | null;
+    embeds?: Array<{
+      title?: string | null;
+      description?: string | null;
+      fields?: Array<{ name?: string; value?: string }>;
+    }>;
+  }) => {
     add(data.content);
     for (const embed of data.embeds ?? []) {
       add(embed.title);
@@ -724,11 +732,7 @@ export function getStickerUrlsFromMessage(msg: SavedMessage): string[] {
   const baseUrl = "https://cdn.discordapp.com/stickers";
   return stickers.map((sticker) => {
     const ext =
-      sticker.format === StickerFormatType.Lottie
-        ? "json"
-        : sticker.format === StickerFormatType.GIF
-          ? "gif"
-          : "png";
+      sticker.format === StickerFormatType.Lottie ? "json" : sticker.format === StickerFormatType.GIF ? "gif" : "png";
     return `${baseUrl}/${sticker.id}.${ext}`;
   });
 }
@@ -847,6 +851,15 @@ export function disableLinkPreviews(str: string): string {
 
 export function deactivateMentions(content: string): string {
   return content.replace(/@/g, "@\u200b");
+}
+
+/**
+ * Sanitizes user-provided poll text (question/answers) for use in log formats, where it is often wrapped in inline code.
+ * Replaces backticks with a lookalike (backslash escapes don't work inside inline code) so they can't break out of
+ * the surrounding formatting, and deactivates mentions.
+ */
+export function sanitizePollText(text: string): string {
+  return deactivateMentions(text.replace(/`/g, "\u02CB"));
 }
 
 export function useMediaUrls(content: string): string {
@@ -1400,9 +1413,11 @@ export function createDisabledButtonRow(
   return newRow;
 }
 
-export function summariseMessageLikeData(
-  data: { content?: string | null; embeds?: unknown[]; attachments?: Array<{ url?: string }> },
-): string {
+export function summariseMessageLikeData(data: {
+  content?: string | null;
+  embeds?: unknown[];
+  attachments?: Array<{ url?: string }>;
+}): string {
   let result = "```\n" + (data.content ? escapeCodeBlock(data.content) : "<no text content>") + "```";
 
   const richEmbed = (data.embeds || []).find((e) => (e as EmbedData).type === EmbedType.Rich);
@@ -1424,8 +1439,9 @@ export function messageSummary(msg: SavedMessage) {
 
   if (msg.data.poll) {
     const poll = msg.data.poll;
-    const question = poll.question?.text ?? "?";
-    const answers = (poll.answers ?? []).map((a, i) => `  ${i + 1}. ${a.text ?? ""}`).join("\n");
+    const sanitize = (text: string) => deactivateMentions(escapeMarkdown(text));
+    const question = sanitize(poll.question?.text ?? "?");
+    const answers = (poll.answers ?? []).map((a, i) => `  ${i + 1}. ${sanitize(a.text ?? "")}`).join("\n");
     result += `Poll:\n**Question:** ${question}\n**Answers:**\n${answers || "  (none)"}\n`;
   }
 

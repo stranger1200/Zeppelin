@@ -49,6 +49,8 @@ export const zModActionsConfig = z.strictObject({
       "The user already has **{priorWarnings}** warnings!\n Please check their prior cases and assess whether or not to warn anyways.\n Proceed with the warning?",
     ),
   ban_delete_message_days: z.number().default(1),
+  // Whether massban/massunban post each individual case to the case log channel (a single summary log is always posted)
+  mass_action_individual_case_logs: z.boolean().default(false),
   attachment_link_reaction: z
     .nullable(z.union([z.literal("none"), z.literal("warn"), z.literal("restrict")]))
     .default("warn"),

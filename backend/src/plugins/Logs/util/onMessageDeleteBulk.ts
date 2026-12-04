@@ -1,14 +1,15 @@
 import { Snowflake } from "discord.js";
 import { GuildPluginData } from "vety";
-import { LogType } from "../../../data/LogType.js";
 import { SavedMessage } from "../../../data/entities/SavedMessage.js";
 import { getBaseUrl } from "../../../pluginUtils.js";
 import { logMessageDeleteBulk } from "../logFunctions/logMessageDeleteBulk.js";
 import { LogsPluginType } from "../types.js";
+import { MESSAGE_DELETE_LOG_TYPES } from "./getMessageDeleteLogType.js";
 import { isLogIgnored } from "./isLogIgnored.js";
 
 export async function onMessageDeleteBulk(pluginData: GuildPluginData<LogsPluginType>, savedMessages: SavedMessage[]) {
-  if (isLogIgnored(pluginData, LogType.MESSAGE_DELETE, savedMessages[0].id)) {
+  // Message delete logs may be ignored under any of the message delete log types (e.g. MESSAGE_DELETE_POLL)
+  if (MESSAGE_DELETE_LOG_TYPES.some((type) => isLogIgnored(pluginData, type, savedMessages[0].id))) {
     return;
   }
 

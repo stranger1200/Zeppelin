@@ -12,6 +12,7 @@ import { humanizeDuration } from "../../../humanizeDuration.js";
 import { logger } from "../../../logger.js";
 import { canActOn } from "../../../pluginUtils.js";
 import { convertDelayStringToMS, renderUserUsername } from "../../../utils.js";
+import { resolveCaseSnippets } from "../../../utils/resolveCaseSnippets.js";
 import { CaseArgs } from "../../Cases/types.js";
 import { ModActionsPlugin } from "../../ModActions/ModActionsPlugin.js";
 import { MODAL_TIMEOUT } from "../commands/ModMenuUserCtxCmd.js";
@@ -44,6 +45,10 @@ async function banAction(
   if (!canActOn(pluginData, executingMember, targetMember)) {
     await interactionToReply.editReply({ content: "Cannot ban: insufficient permissions", embeds: [], components: [] });
     return;
+  }
+
+  if (reason) {
+    reason = await resolveCaseSnippets(pluginData.guild.id, reason);
   }
 
   const caseArgs: Partial<CaseArgs> = {

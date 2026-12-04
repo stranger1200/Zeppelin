@@ -21,7 +21,7 @@ export async function actualNoteCmd(
     return;
   }
 
-  if (!await confirmUnresolvedSnippets(pluginData.guild.id, note, context, author.id)) {
+  if (!(await confirmUnresolvedSnippets(pluginData, note, context, author.id))) {
     return;
   }
 

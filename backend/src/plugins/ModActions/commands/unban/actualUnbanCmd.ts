@@ -25,7 +25,7 @@ export async function actualUnbanCmd(
     return;
   }
 
-  if (!await confirmUnresolvedSnippets(pluginData.guild.id, reason, context, authorId)) {
+  if (!(await confirmUnresolvedSnippets(pluginData, reason, context, authorId))) {
     return;
   }
 

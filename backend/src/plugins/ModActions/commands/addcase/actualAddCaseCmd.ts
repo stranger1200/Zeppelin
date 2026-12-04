@@ -6,6 +6,7 @@ import { canActOn } from "../../../../pluginUtils.js";
 import { UnknownUser, renderUsername, resolveMember } from "../../../../utils.js";
 import { CasesPlugin } from "../../../Cases/CasesPlugin.js";
 import { LogsPlugin } from "../../../Logs/LogsPlugin.js";
+import { confirmUnresolvedSnippets } from "../../../../utils/confirmUnresolvedSnippets.js";
 import { handleAttachmentLinkDetectionAndGetRestriction } from "../../functions/attachmentLinkReaction.js";
 import { formatReasonWithMessageLinkForAttachments } from "../../functions/formatReasonForAttachments.js";
 import { ModActionsPluginType } from "../../types.js";
@@ -21,6 +22,10 @@ export async function actualAddCaseCmd(
   reason: string,
 ) {
   if (await handleAttachmentLinkDetectionAndGetRestriction(pluginData, context, reason)) {
+    return;
+  }
+
+  if (!(await confirmUnresolvedSnippets(pluginData, reason, context, author.id))) {
     return;
   }
 

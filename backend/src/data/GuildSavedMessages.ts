@@ -1,4 +1,4 @@
-import { GuildChannel, Message } from "discord.js";
+import { EmbedType, GuildChannel, Message } from "discord.js";
 import moment from "moment-timezone";
 import { Repository } from "typeorm";
 import { QueuedEventEmitter } from "../QueuedEventEmitter.js";
@@ -134,12 +134,29 @@ export class GuildSavedMessages extends BaseGuildRepository<SavedMessage> {
       };
     }
 
-    if ((msg as Message & { poll?: { question?: { text?: string }; answers?: Iterable<{ text?: string }> | { values: () => Iterable<{ text?: string }> } } }).poll) {
-      const poll = (msg as Message & { poll: { question?: { text?: string }; answers?: Iterable<{ text?: string }> | { values: () => Iterable<{ text?: string }> } } }).poll;
+    if (
+      (
+        msg as Message & {
+          poll?: {
+            question?: { text?: string };
+            answers?: Iterable<{ text?: string }> | { values: () => Iterable<{ text?: string }> };
+          };
+        }
+      ).poll
+    ) {
+      const poll = (
+        msg as Message & {
+          poll: {
+            question?: { text?: string };
+            answers?: Iterable<{ text?: string }> | { values: () => Iterable<{ text?: string }> };
+          };
+        }
+      ).poll;
       // poll.answers is a Collection<number, PollAnswer>; use .values() to get PollAnswer objects (Array.from on Collection yields [key, value] pairs)
-      const answersArray = poll.answers && typeof (poll.answers as { values?: () => Iterable<unknown> }).values === "function"
-        ? Array.from((poll.answers as { values: () => Iterable<{ text?: string }> }).values())
-        : [];
+      const answersArray =
+        poll.answers && typeof (poll.answers as { values?: () => Iterable<unknown> }).values === "function"
+          ? Array.from((poll.answers as { values: () => Iterable<{ text?: string }> }).values())
+          : [];
       data.poll = {
         question: poll.question ? { text: poll.question.text } : undefined,
         answers: answersArray.map((a) => ({ text: a.text })),
@@ -147,11 +164,16 @@ export class GuildSavedMessages extends BaseGuildRepository<SavedMessage> {
     }
 
     // messageSnapshots is a Collection (uses .size, not .length); extract forwarded content
-    const snapshots = (msg as Message & { messageSnapshots?: { size: number; values: () => Iterable<{ content?: string; embeds?: unknown[]; attachments?: unknown[]; timestamp?: number }> } }).messageSnapshots;
+    const snapshots = (
+      msg as Message & {
+        messageSnapshots?: {
+          size: number;
+          values: () => Iterable<{ content?: string; embeds?: unknown[]; attachments?: unknown[]; timestamp?: number }>;
+        };
+      }
+    ).messageSnapshots;
     if (snapshots && (snapshots.size ?? 0) > 0) {
-      data.message_snapshots = Array.from(snapshots.values()).map((s) =>
-        this.snapshotToSavedData(s),
-      );
+      data.message_snapshots = Array.from(snapshots.values()).map((s) => this.snapshotToSavedData(s));
     }
 
     return data;
@@ -164,24 +186,44 @@ export class GuildSavedMessages extends BaseGuildRepository<SavedMessage> {
       attachments?: unknown;
       sticker_items?: Array<{ id: string; name?: string; format_type?: number }>;
       stickers?: Array<{ id: string; format_type?: number; format?: number }>;
-      poll?: { question?: { text?: string }; answers?: Array<{ text?: string }> | { values: () => Iterable<{ text?: string }> } };
+      poll?: {
+        question?: { text?: string };
+        answers?: Array<{ text?: string }> | { values: () => Iterable<{ text?: string }> };
+      };
       timestamp?: number;
+      createdTimestamp?: number;
     };
-    const raw = snapshotMessage as { message?: SnapshotMsg } & SnapshotMsg | null;
+    const raw = snapshotMessage as ({ message?: SnapshotMsg } & SnapshotMsg) | null;
     if (!raw) return {};
 
     const msg = raw.message ?? raw;
     const toArray = <T>(x: unknown): T[] =>
-      !x ? [] : Array.isArray(x) ? (x as T[]) : typeof (x as { values?: () => Iterable<T> }).values === "function" ? Array.from((x as { values: () => Iterable<T> }).values()) : [];
+      !x
+        ? []
+        : Array.isArray(x)
+          ? (x as T[])
+          : typeof (x as { values?: () => Iterable<T> }).values === "function"
+            ? Array.from((x as { values: () => Iterable<T> }).values())
+            : [];
 
     const data: IMessageSnapshotMessageData = {};
     if (msg.content != null) data.content = msg.content;
-    if (msg.timestamp != null) data.timestamp = msg.timestamp;
+    // Raw API snapshots have `timestamp`, discord.js snapshot Message objects have `createdTimestamp`
+    const timestamp = msg.timestamp ?? msg.createdTimestamp;
+    if (timestamp != null) data.timestamp = timestamp;
 
-    const embeds = toArray(msg.embeds) as Array<{ title?: string; description?: string; fields?: Array<{ name: string; value: string }> }>;
+    const embeds = toArray(msg.embeds) as Array<{
+      title?: string;
+      description?: string;
+      fields?: Array<{ name: string; value: string }>;
+      type?: EmbedType;
+      data?: { type?: EmbedType };
+    }>;
     if (embeds.length) {
       data.embeds = embeds.map((e) => ({
         title: e.title ?? null,
+        // discord.js Embed objects only expose the type via `data`
+        type: e.data?.type ?? e.type,
         description: e.description ?? null,
         url: null,
         timestamp: null,
@@ -204,7 +246,11 @@ export class GuildSavedMessages extends BaseGuildRepository<SavedMessage> {
       }));
     }
 
-    const stickerItems = toArray(msg.sticker_items ?? msg.stickers) as Array<{ id: string; format_type?: number; format?: number }>;
+    const stickerItems = toArray(msg.sticker_items ?? msg.stickers) as Array<{
+      id: string;
+      format_type?: number;
+      format?: number;
+    }>;
     if (stickerItems.length) {
       data.stickers = stickerItems.map((s) => ({
         id: s.id,
@@ -212,12 +258,17 @@ export class GuildSavedMessages extends BaseGuildRepository<SavedMessage> {
       }));
     }
 
-    const rawPoll = msg.poll as { question?: { text?: string }; answers?: Array<{ text?: string }> | { values: () => Iterable<{ text?: string }> } } | undefined;
+    const rawPoll = msg.poll as
+      | {
+          question?: { text?: string };
+          answers?: Array<{ text?: string }> | { values: () => Iterable<{ text?: string }> };
+        }
+      | undefined;
     if (rawPoll) {
       const answersArray =
         rawPoll.answers && typeof (rawPoll.answers as { values?: () => Iterable<unknown> }).values === "function"
           ? Array.from((rawPoll.answers as { values: () => Iterable<{ text?: string }> }).values())
-          : (rawPoll.answers ?? []) as Array<{ text?: string }>;
+          : ((rawPoll.answers ?? []) as Array<{ text?: string }>);
       data.poll = {
         question: rawPoll.question ? { text: rawPoll.question.text } : undefined,
         answers: answersArray.map((a) => ({ text: a.text })),

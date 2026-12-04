@@ -14,6 +14,7 @@ import {
 import { DAYS, MINUTES, SECONDS, noop } from "../../../../utils.js";
 import { CasesPlugin } from "../../../Cases/CasesPlugin.js";
 import { LogsPlugin } from "../../../Logs/LogsPlugin.js";
+import { confirmUnresolvedSnippets } from "../../../../utils/confirmUnresolvedSnippets.js";
 import { handleAttachmentLinkDetectionAndGetRestriction } from "../../functions/attachmentLinkReaction.js";
 import {
   formatReasonWithAttachments,
@@ -40,8 +41,12 @@ export async function actualMassBanCmd(
     return;
   }
 
+  if (!(await confirmUnresolvedSnippets(pluginData, reason, context, author.id))) {
+    return;
+  }
+
   const banReason = await formatReasonWithMessageLinkForAttachments(pluginData, reason, context, attachments);
-  const banReasonWithAttachments = formatReasonWithAttachments(reason, attachments);
+  const banReasonWithAttachments = await formatReasonWithAttachments(pluginData, reason, attachments);
 
   // Verify we can act on each of the users specified
   for (const userId of userIds) {
@@ -93,13 +98,14 @@ export async function actualMassBanCmd(
 
       try {
         // Ignore automatic ban cases and logs
-        // We create our own cases below and post a single "mass banned" log instead
+        // We create our own cases below and post a single "mass banned" log instead.
+        // Individual cases are only posted to the case log if mass_action_individual_case_logs is enabled.
         ignoreEvent(pluginData, IgnoredEventType.Ban, userId, 30 * MINUTES);
         pluginData.state.serverLogs.ignoreLog(LogType.MEMBER_BAN, userId, 30 * MINUTES);
 
         await pluginData.guild.bans.create(userId as Snowflake, {
           deleteMessageSeconds: (deleteDays * DAYS) / SECONDS,
-          reason: banReasonWithAttachments,
+          reason: banReasonWithAttachments.slice(0, 512), // Discord audit log reason limit
         });
 
         await casesPlugin.createCase({
@@ -107,7 +113,7 @@ export async function actualMassBanCmd(
           modId: author.id,
           type: CaseTypes.Ban,
           reason: `Mass ban: ${banReason}`,
-          postInCaseLogOverride: true,
+          postInCaseLogOverride: messageConfig.mass_action_individual_case_logs,
         });
 
         pluginData.state.events.emit("ban", userId, banReason);

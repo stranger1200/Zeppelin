@@ -70,6 +70,7 @@ import {
 import { kickMember } from "./functions/kickMember.js";
 import { offModActionsEvent } from "./functions/offModActionsEvent.js";
 import { onModActionsEvent } from "./functions/onModActionsEvent.js";
+import { showUserCasesCompact } from "./functions/showUserCasesCompact.js";
 import { updateCase } from "./functions/updateCase.js";
 import { warnMember } from "./functions/warnMember.js";
 import { ModActionsPluginType, modActionsSlashGroup, zModActionsConfig } from "./types.js";
@@ -172,6 +173,7 @@ export const ModActionsPlugin = guildPlugin<ModActionsPluginType>()({
       hasWarnPermission: makePublicFn(pluginData, hasWarnPermission),
       hasMutePermission: makePublicFn(pluginData, hasMutePermission),
       hasBanPermission: makePublicFn(pluginData, hasBanPermission),
+      showUserCasesCompact: makePublicFn(pluginData, showUserCasesCompact),
       on: mapToPublicFn(onModActionsEvent),
       off: mapToPublicFn(offModActionsEvent),
       getEventEmitter: () => pluginData.state.events,

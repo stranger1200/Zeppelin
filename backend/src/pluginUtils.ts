@@ -12,6 +12,7 @@ import {
   InteractionReplyOptions,
   InteractionResponse,
   Message,
+  MessageComponentInteraction,
   MessageCreateOptions,
   MessageEditOptions,
   MessageFlags,
@@ -66,12 +67,16 @@ export async function hasPermission(
   return helpers.hasPermission(config, permission);
 }
 
-export type GenericCommandSource = Message | CommandInteraction | ModalSubmitInteraction;
+export type GenericCommandSource = Message | CommandInteraction | ModalSubmitInteraction | MessageComponentInteraction;
 
 export function isContextInteraction(
   context: GenericCommandSource,
-): context is CommandInteraction | ModalSubmitInteraction {
-  return context instanceof CommandInteraction || context instanceof ModalSubmitInteraction;
+): context is CommandInteraction | ModalSubmitInteraction | MessageComponentInteraction {
+  return (
+    context instanceof CommandInteraction ||
+    context instanceof ModalSubmitInteraction ||
+    context instanceof MessageComponentInteraction
+  );
 }
 
 export function isContextMessage(context: GenericCommandSource): context is Message {

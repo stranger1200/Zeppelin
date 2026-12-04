@@ -4,19 +4,23 @@
 
 Zeppelin is a moderation bot for Discord, designed with large servers and reliability in mind.
 
-## Fork Changes
+## Fork changes
 
-This is a personal fork of Zeppelin with the following changes and fixes applied on top of the upstream codebase:
+Personal fork with extra behaviour on top of upstream. For config keys, commands, and log types, see **[FORK_README.md](FORK_README.md)**.
 
-### New Features
-- **Auto Reactions — all channel types**: Auto reactions now support forum channels and threads, not just text channels. Reactions on a forum channel apply to the first message of each new post. Threads can also have their own auto reaction config, which overrides the parent forum behaviour and reacts to all messages in that thread.
-- **Case Snippets**: A new `case_snippets` plugin that allows custom text snippets to be used in mod action reasons via `{{snippet_name}}` placeholders. Snippets can be defined in config (hardcoded, non-deletable) or managed per-server via commands (`!!snippet`, `!!snippets`). A confirmation prompt is shown if an unrecognised snippet is used.
+### Fork features
 
-### Bug Fixes
-- **Mutes — `@everyone` role assigned on expiry**: After a mute expired, the bot would attempt to restore the `@everyone` role (whose ID equals the guild ID) as a regular role, causing a BOT ALERT. The `@everyone` role is now excluded when storing and restoring roles on mute/unmute.
-- **Mutes — sticky mute role after leaving with an expired mute**: If a user left the server while muted and rejoined after their mute duration had elapsed, the mute role was incorrectly reapplied. The bot now checks whether the mute has already expired on rejoin and cleans it up rather than reapplying it.
-- **Mutes — mute role not applied after user rejoins within 15 minutes**: A `resolveMember` cache (`unknownMembers`) was preventing the bot from finding a member for up to 15 minutes after they had been seen offline. This caused mute role assignments and DM notifications to silently fail for recently rejoined users. The cache is now bypassed when a fresh lookup is explicitly requested.
-- **Role assignment loop — silent batch drop**: If any member in a role assignment batch could not be fetched, the entire remaining batch was silently dropped. The loop now skips the unfetchable member and continues processing the rest of the batch.
+- **Automod:** Match text inside **forwards** and **polls** on word, regex, invite, and link triggers. **`staff_alert`** posts interactive mod alerts and logs **`AUTOMOD_STAFF_ALERT_ACTION`**. Optional **`invite_guild_name_alert_keywords`** limits those alerts to invites whose **server name** contains any listed word (other rule actions still run every time); optional log labels, deferred **`log`** ordering, and **`{actionsTaken}`** semantics are documented in [FORK_README.md](FORK_README.md#automod-staff-alerts-staff_alert).
+- **Logs:** Better **deleted message** lines for custom emotes, stickers, and polls, plus options like **`max_emote_links`** and **`MESSAGE_DELETE_STICKER`**.
+- **Utility:** **`!!info`** on a user can show a **Cases** button when they have cases (same flow as staff alert user info).
+- **Mod actions:** Case lists can use **Previous** / **Next** buttons when paginated.
+- **Auto reactions:** Work in **threads** and **forum** posts, with sensible parent and starter-message behaviour.
+- **Case snippets:** **`case_snippets`** plugin and **`!!snippet`** / **`!!snippets`** commands for `{{name}}` placeholders in reasons.
+
+### Fork bug fixes
+
+- **Mutes:** Avoid restoring **`@everyone`** as a normal role; do not reapply mute after rejoin if it already expired; fix member cache so mute role and DMs work soon after someone rejoins.
+- **Role assignment:** If one member in a batch cannot be fetched, the rest of the batch still runs.
 
 **Main features include:**
 

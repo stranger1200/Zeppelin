@@ -16,6 +16,7 @@ import { ReplyAction } from "./reply.js";
 import { SetAntiraidLevelAction } from "./setAntiraidLevel.js";
 import { SetCounterAction } from "./setCounter.js";
 import { SetSlowmodeAction } from "./setSlowmode.js";
+import { StaffAlertAction } from "./staffAlert.js";
 import { StartThreadAction } from "./startThread.js";
 import { WarnAction } from "./warn.js";
 
@@ -39,4 +40,5 @@ export const availableActions = {
   archive_thread: ArchiveThreadAction,
   change_perms: ChangePermsAction,
   pause_invites: PauseInvitesAction,
+  staff_alert: StaffAlertAction,
 } satisfies Record<string, AutomodActionBlueprint<any>>;

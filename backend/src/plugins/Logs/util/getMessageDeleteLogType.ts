@@ -12,9 +12,7 @@ export const MESSAGE_DELETE_LOG_TYPES = [
 export function getMessageDeleteLogType(
   message: SavedMessage,
 ): "MESSAGE_DELETE" | "MESSAGE_DELETE_POLL" | "MESSAGE_DELETE_STICKER" {
-  const snapshot = message.data.message_snapshots?.[0]?.message as
-    | { poll?: unknown; stickers?: unknown[] }
-    | undefined;
+  const snapshot = message.data.message_snapshots?.[0]?.message as { poll?: unknown; stickers?: unknown[] } | undefined;
 
   if (message.data.poll || snapshot?.poll) return LogType.MESSAGE_DELETE_POLL;
   if (message.data.stickers?.length || snapshot?.stickers?.length) return LogType.MESSAGE_DELETE_STICKER;

@@ -62,6 +62,8 @@ const LOG_TYPES = {
   POSTED_SCHEDULED_MESSAGE: "Posted scheduled message",
   BOT_ALERT: "Bot alert",
   AUTOMOD_ACTION: "Automod action",
+  AUTOMOD_FORWARD: "Automod (forwarded content)",
+  AUTOMOD_POLL: "Automod (poll text)",
   SCHEDULED_REPEATED_MESSAGE: "Scheduled message to be posted repeatedly",
   REPEATED_MESSAGE: "Set a message to be posted repeatedly",
   MESSAGE_DELETE_AUTO: "Message deleted (auto)",
@@ -72,17 +74,17 @@ const LOG_TYPES = {
   DM_FAILED: "Failed to DM member",
 };
 
-const sortedLogTypes = Object.fromEntries(
-  Object.entries(LOG_TYPES).sort((a, b) => {
+type LOG_TYPE = keyof typeof LOG_TYPES;
+
+const sortedLogTypeEntries: Array<[LOG_TYPE, string]> = (Object.entries(LOG_TYPES) as Array<[LOG_TYPE, string]>).sort(
+  (a, b) => {
     if (a[1].toLowerCase() > b[1].toLowerCase()) return 1;
     if (a[1].toLowerCase() < b[1].toLowerCase()) return -1;
     if (a[0].toLowerCase() > b[0].toLowerCase()) return 1;
     if (a[0].toLowerCase() < b[0].toLowerCase()) return -1;
     return 0;
-  }),
-) as typeof LOG_TYPES;
-
-type LOG_TYPE = keyof typeof LOG_TYPES;
+  },
+);
 
 export interface LogChannel {
   id: string;
@@ -110,7 +112,7 @@ export function LogChannels({ logChannels, setLogChannels }: Props) {
     });
   }
 
-  function deleteLogChannel(index) {
+  function deleteLogChannel(index: number) {
     setLogChannels((_logChannels) => {
       const newArr = [..._logChannels];
       newArr.splice(index, 1);
@@ -155,7 +157,7 @@ export function LogChannels({ logChannels, setLogChannels }: Props) {
   return (
     <div className="LogChannels">
       {logChannels.map((logChannel, index) => (
-        <div className="log-channel">
+        <div className="log-channel" key={index}>
           <label>
             ID: <input value={logChannel.id} onChange={(e) => setId(index, e.target.value)} />
           </label>
@@ -170,12 +172,12 @@ export function LogChannels({ logChannels, setLogChannels }: Props) {
             </select>
           </label>
           <div className="log-types">
-            {Object.entries(sortedLogTypes).map(([logType, description]) => (
-              <label>
+            {sortedLogTypeEntries.map(([logType, description]) => (
+              <label key={logType}>
                 <input
                   type="checkbox"
-                  checked={logChannel.logTypes.has(logType as LOG_TYPE)}
-                  onChange={(e) => toggleLogType(index, logType as LOG_TYPE, e.target.checked)}
+                  checked={logChannel.logTypes.has(logType)}
+                  onChange={(e) => toggleLogType(index, logType, e.target.checked)}
                 />
                 {description}
               </label>

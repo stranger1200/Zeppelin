@@ -111,6 +111,9 @@ export interface AutomodPluginType extends BasePluginType {
 
     cooldownManager: CooldownManager;
 
+    /** Cooldown keys for `staff_alert` action (user id + content prefix). */
+    staffAlertCooldowns: Map<string, number>;
+
     savedMessages: GuildSavedMessages;
     logs: GuildLogs;
     antiraidLevels: GuildAntiraidLevels;

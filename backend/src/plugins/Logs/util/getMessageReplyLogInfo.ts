@@ -1,6 +1,12 @@
 import { GuildPluginData } from "vety";
 import { ISavedMessageAttachmentData, SavedMessage } from "../../../data/entities/SavedMessage.js";
-import { messageLink, messageSummary, summariseMessageLikeData, useMediaUrls } from "../../../utils.js";
+import {
+  breakDiscordInviteHostsInLogText,
+  messageLink,
+  messageSummary,
+  summariseMessageLikeData,
+  useMediaUrls,
+} from "../../../utils.js";
 import { TemplateSafeValueContainer } from "../../../templateFormatter.js";
 import {
   savedMessageToTemplateSafeSavedMessage,
@@ -23,6 +29,33 @@ export interface MessageReplyLogInfo {
 /** Reference type: 0 = reply, 1 = forward */
 const MESSAGE_REFERENCE_TYPE_FORWARD = 1;
 
+/** Sync fields for forward source (Discord message URL + snapshot time/summary). Empty strings if not a forward or reference incomplete. */
+export function automodForwardSourceTemplateFields(message: SavedMessage): {
+  forwardLink: string;
+  forwardTimestamp: string;
+  forwardSummary: string;
+} {
+  const reference = message.data.reference;
+  if (!reference?.messageId || !reference.channelId || reference.type !== MESSAGE_REFERENCE_TYPE_FORWARD) {
+    return { forwardLink: "", forwardTimestamp: "", forwardSummary: "" };
+  }
+  const link = messageLink(reference.guildId ?? message.guild_id, reference.channelId, reference.messageId);
+  const snapshot = message.data.message_snapshots?.[0]?.message;
+  let timestamp = "";
+  let summary = "";
+  if (snapshot) {
+    if (snapshot.timestamp) {
+      timestamp = `<t:${Math.floor(snapshot.timestamp / 1000)}>`;
+    }
+    summary = summariseMessageLikeData(snapshot);
+  }
+  return {
+    forwardLink: link,
+    forwardTimestamp: timestamp,
+    forwardSummary: summary,
+  };
+}
+
 export async function getMessageReplyLogInfo(
   pluginData: GuildPluginData<LogsPluginType>,
   message: SavedMessage,
@@ -41,23 +74,22 @@ export async function getMessageReplyLogInfo(
 
   const isForward = reference.type === MESSAGE_REFERENCE_TYPE_FORWARD;
   const link = messageLink(reference.guildId ?? message.guild_id, reference.channelId, reference.messageId);
+  const safeLink = breakDiscordInviteHostsInLogText(link);
   let timestamp: string | null = null;
   let summary = "";
   let timestampMs: number | null = null;
   let templateSafeMessage: TemplateSafeSavedMessage | null = null;
   let replyInfo = "";
 
-  // For forwards, use the snapshot from the current message (we have it saved). Don't fetch the
-  // referenced message—it may be in another guild.
+  // For forwards, use the saved snapshot; don’t fetch the referenced message (may be another guild).
   if (isForward && message.data.message_snapshots?.length) {
-    const snapshot = message.data.message_snapshots[0]?.message;
-    if (snapshot) {
-      if (snapshot.timestamp) {
-        timestampMs = snapshot.timestamp;
-        timestamp = `<t:${Math.floor(timestampMs / 1000)}>`;
-      }
-      summary = summariseMessageLikeData(snapshot);
+    const fwd = automodForwardSourceTemplateFields(message);
+    if (fwd.forwardTimestamp) {
+      const snapshot = message.data.message_snapshots?.[0]?.message;
+      if (snapshot?.timestamp) timestampMs = snapshot.timestamp;
     }
+    timestamp = fwd.forwardTimestamp || null;
+    summary = fwd.forwardSummary;
   } else {
     const referencedMessage = await pluginData.state.savedMessages.find(reference.messageId, true);
     if (referencedMessage) {
@@ -81,7 +113,7 @@ export async function getMessageReplyLogInfo(
   }
 
   const reply = new TemplateSafeValueContainer({
-    link,
+    link: safeLink,
     timestamp,
     timestampMs,
     summary,
@@ -89,7 +121,7 @@ export async function getMessageReplyLogInfo(
   });
 
   return {
-    originalMessageLink: link,
+    originalMessageLink: safeLink,
     forwardLink: isForward ? link : "",
     forwardTimestamp: isForward ? (timestamp ?? "") : "",
     forwardSummary: isForward ? summary : "",

@@ -23,7 +23,7 @@ import { messageIsEmpty } from "../../../utils/messageIsEmpty.js";
 import { userToTemplateSafeUser } from "../../../utils/templateSafeObjects.js";
 import { InternalPosterPlugin } from "../../InternalPoster/InternalPosterPlugin.js";
 import { LogsPlugin } from "../../Logs/LogsPlugin.js";
-import { automodAction } from "../helpers.js";
+import { automodAction, automodMatchSummaryForDisplay } from "../helpers.js";
 
 const configSchema = z.object({
   channel: zSnowflake,
@@ -47,6 +47,8 @@ export const AlertAction = automodAction({
       const safeUser = safeUsers[0];
       const actionsTaken = Object.keys(pluginData.config.get().rules[ruleName].actions).join(", ");
 
+      const matchSummaryDisplay = automodMatchSummaryForDisplay(matchResult);
+
       const logMessage = await logs.getLogMessage(
         LogType.AUTOMOD_ACTION,
         createTypedTemplateSafeValueContainer({
@@ -54,7 +56,7 @@ export const AlertAction = automodAction({
           user: safeUser,
           users: safeUsers,
           actionsTaken,
-          matchSummary: matchResult.summary ?? "",
+          matchSummary: matchSummaryDisplay,
           prettyName,
         }),
       );
@@ -69,7 +71,7 @@ export const AlertAction = automodAction({
             users: safeUsers,
             text,
             actionsTaken,
-            matchSummary: matchResult.summary,
+            matchSummary: matchSummaryDisplay,
             prettyName,
             messageLink: theMessageLink,
             logMessage: validateAndParseMessageContent(logMessage)?.content,

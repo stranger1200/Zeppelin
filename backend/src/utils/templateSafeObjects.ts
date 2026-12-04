@@ -454,7 +454,6 @@ export function savedMessageToTemplateSafeSavedMessage(savedMessage: SavedMessag
             type: savedMessage.data.reference.type,
           }) as TypedTemplateSafeValueContainer<ISavedMessageData["reference"]>)
         : undefined,
-
     }),
   });
 }

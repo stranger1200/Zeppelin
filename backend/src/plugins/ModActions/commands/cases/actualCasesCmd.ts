@@ -1,12 +1,11 @@
-import { APIEmbed, ChatInputCommandInteraction, GuildMember, Message, User } from "discord.js";
+import { APIEmbed, GuildMember, User } from "discord.js";
 import { GuildPluginData } from "vety";
 import { FindOptionsWhere, In } from "typeorm";
 import { CaseTypes } from "../../../../data/CaseTypes.js";
 import { Case } from "../../../../data/entities/Case.js";
-import { sendContextResponse } from "../../../../pluginUtils.js";
+import { GenericCommandSource, sendContextResponse } from "../../../../pluginUtils.js";
 import {
   UnknownUser,
-  chunkArray,
   emptyEmbedValue,
   renderUsername,
   resolveMember,
@@ -20,11 +19,12 @@ import { CasesPlugin } from "../../../Cases/CasesPlugin.js";
 import { ModActionsPluginType } from "../../types.js";
 
 const casesPerPage = 5;
+const userCasesLinesPerPage = 10;
 const maxExpandedCases = 8;
 
 async function sendExpandedCases(
   pluginData: GuildPluginData<ModActionsPluginType>,
-  context: Message | ChatInputCommandInteraction,
+  context: GenericCommandSource,
   casesCount: number,
   cases: Case[],
   show: boolean | null,
@@ -48,7 +48,7 @@ async function sendExpandedCases(
 
 async function casesUserCmd(
   pluginData: GuildPluginData<ModActionsPluginType>,
-  context: Message | ChatInputCommandInteraction,
+  context: GenericCommandSource,
   author: User,
   modId: string | null,
   user: GuildMember | User | UnknownUser,
@@ -97,11 +97,10 @@ async function casesUserCmd(
     return;
   }
 
-  // Compact view (= regular message with a preview of each case)
+  // Compact view — one page at a time with Previous/Next buttons (works for ephemeral replies)
   const lines = await asyncMap(casesToDisplay, (c) => casesPlugin.getCaseSummary(c, true, author.id));
   const prefix = getGuildPrefix(pluginData);
-  const linesPerChunk = 10;
-  const lineChunks = chunkArray(lines, linesPerChunk);
+  const totalPages = Math.max(Math.ceil(lines.length / userCasesLinesPerPage), 1);
 
   const footerField = {
     name: emptyEmbedValue,
@@ -110,39 +109,50 @@ async function casesUserCmd(
           `),
   };
 
-  for (const [i, linesInChunk] of lineChunks.entries()) {
-    const isLastChunk = i === lineChunks.length - 1;
+  await createPaginatedMessage(
+    pluginData.client,
+    context,
+    totalPages,
+    async (page) => {
+      const start = (page - 1) * userCasesLinesPerPage;
+      const slice = lines.slice(start, start + userCasesLinesPerPage);
+      const chunkStart = start + 1;
+      const chunkEnd = Math.min(start + slice.length, lines.length);
+      const isLastPage = page === totalPages;
 
-    if (isLastChunk && !hidden && hiddenCases.length) {
-      if (hiddenCases.length === 1) {
-        linesInChunk.push(`*+${hiddenCases.length} hidden case, use "-hidden" to show it*`);
-      } else {
-        linesInChunk.push(`*+${hiddenCases.length} hidden cases, use "-hidden" to show them*`);
+      const linesInChunk = [...slice];
+      if (isLastPage && !hidden && hiddenCases.length) {
+        if (hiddenCases.length === 1) {
+          linesInChunk.push(`*+${hiddenCases.length} hidden case, use "-hidden" to show it*`);
+        } else {
+          linesInChunk.push(`*+${hiddenCases.length} hidden cases, use "-hidden" to show them*`);
+        }
       }
-    }
 
-    const chunkStart = i * linesPerChunk + 1;
-    const chunkEnd = Math.min((i + 1) * linesPerChunk, lines.length);
+      const embed = {
+        author: {
+          name:
+            totalPages === 1
+              ? `Cases for ${userName}${modId ? ` by ${modName}` : ""} (${lines.length} total)`
+              : `Cases ${chunkStart}–${chunkEnd} of ${lines.length} for ${userName}`,
+          icon_url: user instanceof UnknownUser ? undefined : user.displayAvatarURL(),
+        },
+        description: linesInChunk.join("\n"),
+        fields: isLastPage ? [footerField] : [],
+      } satisfies APIEmbed;
 
-    const embed = {
-      author: {
-        name:
-          lineChunks.length === 1
-            ? `Cases for ${userName}${modId ? ` by ${modName}` : ""} (${lines.length} total)`
-            : `Cases ${chunkStart}–${chunkEnd} of ${lines.length} for ${userName}`,
-        icon_url: user instanceof UnknownUser ? undefined : user.displayAvatarURL(),
-      },
-      description: linesInChunk.join("\n"),
-      fields: isLastChunk ? [footerField] : [],
-    } satisfies APIEmbed;
-
-    await sendContextResponse(context, { embeds: [embed], ephemeral: !show });
-  }
+      return { embeds: [embed] };
+    },
+    {
+      limitToUserId: author.id,
+      ephemeral: !show,
+    },
+  );
 }
 
 async function casesModCmd(
   pluginData: GuildPluginData<ModActionsPluginType>,
-  context: Message | ChatInputCommandInteraction,
+  context: GenericCommandSource,
   author: User,
   modId: string | null,
   mod: GuildMember | User | UnknownUser,
@@ -208,17 +218,18 @@ async function casesModCmd(
         ],
       } satisfies APIEmbed;
 
-      return { embeds: [embed], ephemeral: !show };
+      return { embeds: [embed] };
     },
     {
       limitToUserId: author.id,
+      ephemeral: !show,
     },
   );
 }
 
 export async function actualCasesCmd(
   pluginData: GuildPluginData<ModActionsPluginType>,
-  context: Message | ChatInputCommandInteraction,
+  context: GenericCommandSource,
   modId: string | null,
   user: GuildMember | User | UnknownUser | null,
   author: GuildMember,

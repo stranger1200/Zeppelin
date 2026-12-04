@@ -1,5 +1,5 @@
 import { commandTypeHelpers as ct } from "../../../commandTypes.js";
-import { getUserInfoEmbed } from "../functions/getUserInfoEmbed.js";
+import { attachUserInfoCasesButtonCollector, prepareUserInfoCasesPayload } from "../functions/userInfoCasesButton.js";
 import { utilityCmd } from "../types.js";
 
 export const UserInfoCmd = utilityCmd({
@@ -16,12 +16,22 @@ export const UserInfoCmd = utilityCmd({
 
   async run({ message, args, pluginData }) {
     const userId = args.user?.id || message.author.id;
-    const embed = await getUserInfoEmbed(pluginData, userId, args.compact);
-    if (!embed) {
+    const payload = await prepareUserInfoCasesPayload(pluginData, userId, args.compact);
+    if (!payload) {
       void pluginData.state.common.sendErrorMessage(message, "User not found");
       return;
     }
 
-    message.channel.send({ embeds: [embed] });
+    const sent = await message.channel.send({ embeds: payload.embeds, components: payload.components });
+    if (payload.sessionId && payload.buttonRow) {
+      attachUserInfoCasesButtonCollector(
+        pluginData,
+        sent,
+        payload.sessionId,
+        payload.targetUserId,
+        message.author.id,
+        payload.buttonRow,
+      );
+    }
   },
 });

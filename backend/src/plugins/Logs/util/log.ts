@@ -25,6 +25,8 @@ const LOG_TYPE_PARENT_ALIASES: Partial<Record<keyof typeof LogType, keyof typeof
   MESSAGE_DELETE_STICKER: "MESSAGE_DELETE",
   CENSOR_FORWARD: "CENSOR",
   CENSOR_POLL: "CENSOR",
+  AUTOMOD_FORWARD: "AUTOMOD_ACTION",
+  AUTOMOD_POLL: "AUTOMOD_ACTION",
 };
 
 function logTypeListMatches(list: string[], typeStr: string): boolean {

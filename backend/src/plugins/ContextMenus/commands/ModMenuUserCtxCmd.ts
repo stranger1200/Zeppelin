@@ -66,7 +66,8 @@ export const ModMenuCmd = guildPluginUserContextMenuCommand({
     const totalCases = cases.length;
     const totalPages: number = Math.max(Math.ceil(totalCases / CASES_PER_PAGE), 1);
     const prefix = getGuildPrefix(pluginData);
-    const infoEmbed = await getUserInfoEmbed(pluginData, user.id, false);
+    const infoResult = await getUserInfoEmbed(pluginData, user.id, false);
+    const infoEmbed = infoResult?.embed ?? null;
     displayModMenu(
       pluginData,
       interaction,

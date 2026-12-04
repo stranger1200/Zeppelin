@@ -26,13 +26,15 @@ export async function getUserInfoEmbed(
   pluginData: GuildPluginData<UtilityPluginType>,
   userId: string,
   compact = false,
-): Promise<APIEmbed | null> {
+): Promise<{ embed: APIEmbed; hasAnyCase: boolean } | null> {
   const user = await resolveUser(pluginData.client, userId, "Utility:getUserInfoEmbed");
   if (!user || user instanceof UnknownUser) {
     return null;
   }
 
   const member = await resolveMember(pluginData.client, pluginData.guild, user.id);
+  const allCases = await pluginData.state.cases.getByUserId(user.id);
+  const hasAnyCase = allCases.length > 0;
 
   const embed: EmbedWith<"fields"> = {
     fields: [],
@@ -64,7 +66,7 @@ export async function getUserInfoEmbed(
       });
     }
 
-    return embed;
+    return { embed, hasAnyCase };
   }
 
   const userInfoLines = [`ID: \`${user.id}\``, `Username: **${user.username}**`];
@@ -109,7 +111,7 @@ export async function getUserInfoEmbed(
       value: `⚠ ${user.bot ? "Bot" : "User"} is not on the server`,
     });
   }
-  const cases = (await pluginData.state.cases.getByUserId(user.id)).filter((c) => !c.is_hidden);
+  const cases = allCases.filter((c) => !c.is_hidden);
 
   if (cases.length > 0) {
     cases.sort((a, b) => {
@@ -138,5 +140,5 @@ export async function getUserInfoEmbed(
     });
   }
 
-  return embed;
+  return { embed, hasAnyCase };
 }

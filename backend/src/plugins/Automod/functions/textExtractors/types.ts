@@ -9,7 +9,9 @@ export type MatchableTextType =
   | "visiblename"
   | "username"
   | "nickname"
-  | "customstatus";
+  | "customstatus"
+  | "forward"
+  | "poll";
 
 export type TextSourceFlags = {
   match_messages: boolean;
@@ -18,6 +20,8 @@ export type TextSourceFlags = {
   match_usernames: boolean;
   match_nicknames: boolean;
   match_custom_status: boolean;
+  match_forwards: boolean;
+  match_polls: boolean;
 };
 
 export interface ExtractContext {

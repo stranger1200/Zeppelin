@@ -163,10 +163,10 @@ export async function displaySearch(
 
     const cfg = await pluginData.config.getForUser(msg.author);
     if (cfg.info_on_single_result && searchResult.totalResults === 1) {
-      const embed = await getUserInfoEmbed(pluginData, searchResult.results[0].id, false);
-      if (embed) {
+      const info = await getUserInfoEmbed(pluginData, searchResult.results[0].id, false);
+      if (info) {
         searchMsg.edit("Only one result:");
-        msg.channel.send({ embeds: [embed] });
+        msg.channel.send({ embeds: [info.embed] });
         return;
       }
     }

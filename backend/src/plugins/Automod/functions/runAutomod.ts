@@ -4,6 +4,7 @@ import { performance } from "perf_hooks";
 import { calculateBlocking, profilingEnabled } from "../../../utils/easyProfiler.js";
 import { availableActions } from "../actions/availableActions.js";
 import { CleanAction } from "../actions/clean.js";
+import { buildAutomodRichLogMessageText } from "./buildAutomodRichLogMessageText.js";
 import { AutomodTriggerBlueprint, AutomodTriggerMatchResult } from "../helpers.js";
 import { availableTriggers } from "../triggers/availableTriggers.js";
 import { AutomodContext, AutomodPluginType, TRule } from "../types.js";
@@ -184,9 +185,15 @@ export async function runAutomod(
               triggerConfig,
             })) ?? "";
 
+          const richType = (matchResult as AutomodTriggerMatchResult<{ type?: string }>).extra?.type;
+          const primaryMsg = contexts[0]?.message;
+          if ((richType === "forward" || richType === "poll") && primaryMsg) {
+            matchResult.richSourceBody = buildAutomodRichLogMessageText(primaryMsg, richType);
+          }
+
           matchResult.fullSummary = `Triggered automod rule **${prettyName ?? ruleName}**\n${
             matchResult.summary
-          }`.trim();
+          }${matchResult.richSourceBody ? `\n${matchResult.richSourceBody}` : ""}`.trim();
         }
 
         if (profilingEnabled()) {
@@ -214,16 +221,23 @@ export async function runAutomod(
     }
 
     if (matchResult && !dryRun) {
-      for (const [actionName, actionConfig] of Object.entries(rule.actions)) {
-        if (actionConfig == null || actionConfig === false) {
-          continue;
-        }
+      matchResult.automodActionsExecutedForLog = [];
 
+      const enabledActionEntries = Object.entries(rule.actions).filter(
+        ([, actionConfig]) => actionConfig != null && actionConfig !== false,
+      );
+      // Run `log` after other actions so `automodLogRuleLabel` etc. are final.
+      const orderedActionEntries = [
+        ...enabledActionEntries.filter(([name]) => name !== "log"),
+        ...enabledActionEntries.filter(([name]) => name === "log"),
+      ];
+
+      for (const [actionName, actionConfig] of orderedActionEntries) {
         const actionStartTime = performance.now();
 
         const action = availableActions[actionName];
 
-        action.apply({
+        await action.apply({
           ruleName,
           pluginData,
           contexts,
@@ -231,6 +245,10 @@ export async function runAutomod(
           matchResult,
           prettyName,
         });
+
+        if (actionName !== "staff_alert") {
+          matchResult.automodActionsExecutedForLog.push(actionName);
+        }
 
         if (profilingEnabled()) {
           pluginData
@@ -244,7 +262,7 @@ export async function runAutomod(
 
       // Log all automod rules by default
       if (rule.actions.log == null) {
-        availableActions.log.apply({
+        await availableActions.log.apply({
           ruleName,
           pluginData,
           contexts,
@@ -252,6 +270,7 @@ export async function runAutomod(
           matchResult,
           prettyName,
         });
+        matchResult.automodActionsExecutedForLog.push("log");
       }
     }
 

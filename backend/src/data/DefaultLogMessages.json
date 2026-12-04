@@ -67,7 +67,9 @@
   "CENSOR": "{timestamp} 🛑 Censored message (`{message.id}`) from {userMention(user)} in {channelMention(channel)}: {reason}:\n```{messageText}```",
   "CENSOR_FORWARD": "{timestamp} 🛑 Censored message (`{message.id}`) from {userMention(user)} in {channelMention(channel)}: {reason} (forwarded content):\n```{messageText}```",
   "CENSOR_POLL": "{timestamp} 🛑 Censored message (`{message.id}`) from {userMention(user)} in {channelMention(channel)}: {reason} (poll):\n```{messageText}```",
- 
+
+  "AUTOMOD_STAFF_ALERT_ACTION": "{timestamp} 📋 Automod staff alert **{actionSummary}** by {userMention(mod)} — {userMention(user)} in {channelMention(channel)} — {reason}\nRule: **{ruleName}**",
+
   "CLEAN": "{timestamp} 🚿 {userMention(mod)} cleaned **{count}** message(s) in {channelMention(channel)}\n{archiveUrl}",
 
   "CASE_CREATE": "{timestamp} ✏ {userMention(mod)} manually created new **{caseType}** case (#{caseNum})",
@@ -92,6 +94,8 @@
   "DM_FAILED": "{timestamp} \uD83D\uDEA7 Failed to send DM ({source}) to {userMention(user)}",
 
   "AUTOMOD_ACTION": "{timestamp} \uD83E\uDD16 Automod rule **{if(not(prettyName), rule, prettyName)}** triggered by {userMention(users)}\n{matchSummary}\nActions taken: **{actionsTaken}**",
+  "AUTOMOD_FORWARD": "{timestamp} \uD83E\uDD16 Automod rule **{if(not(prettyName), rule, prettyName)}** triggered by {userMention(users)} (forwarded content)\n{matchSummary}\nActions taken: **{actionsTaken}**\n{messageText}{if(forwardLink, concat(\"\n\", \"Forwarded from \", forwardLink), \"\")}",
+  "AUTOMOD_POLL": "{timestamp} \uD83E\uDD16 Automod rule **{if(not(prettyName), rule, prettyName)}** triggered by {userMention(users)} (poll text)\n{matchSummary}\nActions taken: **{actionsTaken}**\nPoll title: `{pollQuestion}`{pollAnswers}",
   "SET_ANTIRAID_USER": "{timestamp} ⚔ {userMention(user)} set anti-raid to **{level}**",
   "SET_ANTIRAID_AUTO": "{timestamp} ⚔ Anti-raid automatically set to **{level}**"
 }

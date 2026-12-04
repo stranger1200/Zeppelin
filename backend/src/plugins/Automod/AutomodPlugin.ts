@@ -16,6 +16,7 @@ import { ModActionsPlugin } from "../ModActions/ModActionsPlugin.js";
 import { MutesPlugin } from "../Mutes/MutesPlugin.js";
 import { PhishermanPlugin } from "../Phisherman/PhishermanPlugin.js";
 import { RoleManagerPlugin } from "../RoleManager/RoleManagerPlugin.js";
+import { UtilityPlugin } from "../Utility/UtilityPlugin.js";
 import { AntiraidClearCmd } from "./commands/AntiraidClearCmd.js";
 import { SetAntiraidCmd } from "./commands/SetAntiraidCmd.js";
 import { ViewAntiraidCmd } from "./commands/ViewAntiraidCmd.js";
@@ -49,6 +50,7 @@ export const AutomodPlugin = guildPlugin<AutomodPluginType>()({
     InternalPosterPlugin,
     RoleManagerPlugin,
     MessageSaverPlugin,
+    UtilityPlugin,
   ],
 
   configSchema: zAutomodConfig,
@@ -88,6 +90,8 @@ export const AutomodPlugin = guildPlugin<AutomodPluginType>()({
     state.ignoredRoleChanges = new Set();
 
     state.cooldownManager = new CooldownManager();
+
+    state.staffAlertCooldowns = new Map();
 
     state.logs = new GuildLogs(guild.id);
     state.savedMessages = GuildSavedMessages.getGuildInstance(guild.id);
@@ -174,6 +178,8 @@ export const AutomodPlugin = guildPlugin<AutomodPluginType>()({
     }
 
     state.queue.clear();
+
+    state.staffAlertCooldowns.clear();
 
     discardRegExpRunner(`guild-${guild.id}`);
 

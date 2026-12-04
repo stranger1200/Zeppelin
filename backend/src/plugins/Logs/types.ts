@@ -87,12 +87,12 @@ export const zLogsConfig: z.ZodType<{
   max_emote_links: z.number().min(1).default(10),
   /** Separator between emote links in {emoteLinks}. Default "". Use "\n" for newlines. */
   emote_link_separator: z.string().default(""),
-  /** Separator between poll answers in {pollAnswers}. Default ", ". */
-  poll_answer_separator: z.string().default(", "),
+  /** Separator between poll answers in {pollAnswers}. Default newline. */
+  poll_answer_separator: z.string().default("\n"),
   /** Format for each poll answer in {pollAnswers}. {n} = answer number, {text} = answer text. E.g. "Answer {n}: `{text}`" or "{text}" for no numbering. */
   poll_answer_format: z.string().default("Answer {n}: `{text}`"),
-  /** Text before {pollAnswers} when there are answers. Default ", " so it reads "Poll title: `Q`, Answer 1: ..." */
-  poll_answer_prefix: z.string().default(", "),
+  /** Text before {pollAnswers} when there are answers. Default newline so each answer starts on a new line after the title. */
+  poll_answer_prefix: z.string().default("\n"),
   /** Separator between sticker links in {stickerLinks}. Default " ". Use "\n" for newlines. */
   sticker_link_separator: z.string().default(" "),
   /** Format for "Original message: link" shown at end of message delete logs. Only used when the deleted message is a forward. {link} = URL. Default "\nOriginal message: {link}". Set to "" to hide. */
@@ -423,6 +423,17 @@ export const LogTypeData = z.object({
     messageText: z.string(),
   }),
 
+  [LogType.AUTOMOD_STAFF_ALERT_ACTION]: z.object({
+    mod: z.instanceof(TemplateSafeUser),
+    user: z.instanceof(TemplateSafeUser),
+    channel: z.instanceof(TemplateSafeChannel),
+    reason: z.string(),
+    message: z.instanceof(TemplateSafeSavedMessage),
+    actionSummary: z.string(),
+    messageText: z.string(),
+    ruleName: z.string(),
+  }),
+
   [LogType.CLEAN]: z.object({
     mod: z.instanceof(TemplateSafeUser),
     channel: z.instanceof(TemplateSafeChannel),
@@ -550,10 +561,42 @@ export const LogTypeData = z.object({
 
   [LogType.AUTOMOD_ACTION]: z.object({
     rule: z.string(),
+    prettyName: z.string().optional(),
     user: z.instanceof(TemplateSafeUser).nullable(),
     users: z.array(z.instanceof(TemplateSafeUser)),
     actionsTaken: z.string(),
     matchSummary: z.string(),
+  }),
+
+  [LogType.AUTOMOD_FORWARD]: z.object({
+    rule: z.string(),
+    prettyName: z.string().optional(),
+    user: z.instanceof(TemplateSafeUser),
+    users: z.array(z.instanceof(TemplateSafeUser)),
+    channel: z.instanceof(TemplateSafeChannel),
+    matchSummary: z.string(),
+    actionsTaken: z.string(),
+    reason: z.string(),
+    message: z.instanceof(TemplateSafeSavedMessage),
+    messageText: z.string(),
+    forwardLink: z.string(),
+    forwardTimestamp: z.string(),
+    forwardSummary: z.string(),
+  }),
+
+  [LogType.AUTOMOD_POLL]: z.object({
+    rule: z.string(),
+    prettyName: z.string().optional(),
+    user: z.instanceof(TemplateSafeUser),
+    users: z.array(z.instanceof(TemplateSafeUser)),
+    channel: z.instanceof(TemplateSafeChannel),
+    matchSummary: z.string(),
+    actionsTaken: z.string(),
+    reason: z.string(),
+    message: z.instanceof(TemplateSafeSavedMessage),
+    messageText: z.string(),
+    pollQuestion: z.string(),
+    pollAnswers: z.string(),
   }),
 
   [LogType.SCHEDULED_REPEATED_MESSAGE]: z.object({

@@ -36,6 +36,9 @@ export const SnippetsCmd = caseSnippetsCmd({
       .map((key) => `[${key}] ${groups[key].join(", ")}`)
       .join("\n");
 
-    createChunkedMessage(msg.channel, `Available snippets (use \`{{name}}\` in a case reason): \`\`\`${snippetList}\`\`\``);
+    createChunkedMessage(
+      msg.channel,
+      `Available snippets (use \`{{name}}\` in a case reason): \`\`\`${snippetList}\`\`\``,
+    );
   },
 });

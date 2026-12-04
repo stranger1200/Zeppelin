@@ -28,6 +28,8 @@ const configSchema = z.strictObject({
   match_usernames: z.boolean().default(false),
   match_nicknames: z.boolean().default(false),
   match_custom_status: z.boolean().default(false),
+  match_forwards: z.boolean().default(true),
+  match_polls: z.boolean().default(true),
 });
 
 export const MatchWordsTrigger = automodTrigger<MatchResultType>()({

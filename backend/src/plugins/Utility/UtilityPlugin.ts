@@ -42,6 +42,7 @@ import { cleanMessages } from "./functions/cleanMessages.js";
 import { fetchChannelMessagesToClean } from "./functions/fetchChannelMessagesToClean.js";
 import { getUserInfoEmbed } from "./functions/getUserInfoEmbed.js";
 import { hasPermission } from "./functions/hasPermission.js";
+import { attachUserInfoCasesButtonCollector, prepareUserInfoCasesPayload } from "./functions/userInfoCasesButton.js";
 import { activeReloads } from "./guildReloads.js";
 import { refreshMembersIfNeeded } from "./refreshMembers.js";
 import { UtilityPluginType, zUtilityConfig } from "./types.js";
@@ -131,7 +132,12 @@ export const UtilityPlugin = guildPlugin<UtilityPluginType>()({
     return {
       fetchChannelMessagesToClean: makePublicFn(pluginData, fetchChannelMessagesToClean),
       cleanMessages: makePublicFn(pluginData, cleanMessages),
-      userInfo: (userId: Snowflake) => getUserInfoEmbed(pluginData, userId, false),
+      userInfo: async (userId: Snowflake) => {
+        const r = await getUserInfoEmbed(pluginData, userId, false);
+        return r?.embed ?? null;
+      },
+      prepareUserInfoCasesPayload: makePublicFn(pluginData, prepareUserInfoCasesPayload),
+      attachUserInfoCasesButtonCollector: makePublicFn(pluginData, attachUserInfoCasesButtonCollector),
       hasPermission: makePublicFn(pluginData, hasPermission),
     };
   },

@@ -22,11 +22,7 @@ export const CaseSnippetsPlugin = guildPlugin<CaseSnippetsPluginType>()({
   configSchema: zCaseSnippetsConfig,
   defaultOverrides,
 
-  messageCommands: [
-    SnippetSourceCmd,
-    SnippetCreateCmd,
-    SnippetsCmd,
-  ],
+  messageCommands: [SnippetSourceCmd, SnippetCreateCmd, SnippetsCmd],
 
   beforeLoad(pluginData) {
     pluginData.state.snippets = GuildCaseSnippets.getGuildInstance(pluginData.guild.id);

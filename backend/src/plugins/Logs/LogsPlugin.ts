@@ -40,11 +40,13 @@ import { escapeCodeBlock } from "discord.js";
 import { InternalPosterPlugin } from "../InternalPoster/InternalPosterPlugin.js";
 import { LogsGuildMemberRoleChangeEvt } from "./events/LogsGuildMemberRoleChangeEvt.js";
 import { logAutomodAction } from "./logFunctions/logAutomodAction.js";
+import { logAutomodRichHit } from "./logFunctions/logAutomodRichHit.js";
 import { logBotAlert } from "./logFunctions/logBotAlert.js";
 import { logCaseCreate } from "./logFunctions/logCaseCreate.js";
 import { logCaseDelete } from "./logFunctions/logCaseDelete.js";
 import { logCaseUpdate } from "./logFunctions/logCaseUpdate.js";
 import { logCensor } from "./logFunctions/logCensor.js";
+import { logAutomodStaffAlertAction } from "./logFunctions/logAutomodStaffAlertAction.js";
 import { logChannelCreate } from "./logFunctions/logChannelCreate.js";
 import { logChannelDelete } from "./logFunctions/logChannelDelete.js";
 import { logChannelUpdate } from "./logFunctions/logChannelUpdate.js";
@@ -165,11 +167,13 @@ export const LogsPlugin = guildPlugin<LogsPluginType>()({
     return {
       getLogMessage: makePublicFn(pluginData, getLogMessage),
       logAutomodAction: makePublicFn(pluginData, logAutomodAction),
+      logAutomodRichHit: makePublicFn(pluginData, logAutomodRichHit),
       logBotAlert: makePublicFn(pluginData, logBotAlert),
       logCaseCreate: makePublicFn(pluginData, logCaseCreate),
       logCaseDelete: makePublicFn(pluginData, logCaseDelete),
       logCaseUpdate: makePublicFn(pluginData, logCaseUpdate),
       logCensor: makePublicFn(pluginData, logCensor),
+      logAutomodStaffAlertAction: makePublicFn(pluginData, logAutomodStaffAlertAction),
       logChannelCreate: makePublicFn(pluginData, logChannelCreate),
       logChannelDelete: makePublicFn(pluginData, logChannelDelete),
       logChannelUpdate: makePublicFn(pluginData, logChannelUpdate),

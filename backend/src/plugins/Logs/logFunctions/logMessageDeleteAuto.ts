@@ -7,7 +7,6 @@ import {
   getCustomEmojiUrlsInMessage,
   getStickerUrlsFromMessage,
   messageSummary,
-  sanitizePollText,
   UnknownUser,
   useMediaUrls,
 } from "../../../utils.js";
@@ -19,6 +18,7 @@ import {
 } from "../../../utils/templateSafeObjects.js";
 import { LogsPluginType } from "../types.js";
 import { log } from "../util/log.js";
+import { getPollLogFieldsFromSavedMessage } from "../util/formatPollLogFields.js";
 import { getMessageReplyLogInfo } from "../util/getMessageReplyLogInfo.js";
 
 export interface LogMessageDeleteAutoData {
@@ -46,18 +46,9 @@ export async function logMessageDeleteAuto(
   const emoteLinkSeparator = config.emote_link_separator ?? "";
   const stickerLinkSeparator = config.sticker_link_separator ?? " ";
   const originalMessageLinkFormat = config.original_message_link_format ?? "\nOriginal message: {link}";
-  const pollAnswerSeparator = config.poll_answer_separator ?? ", ";
-
   const isForward = forwardLink.length > 0;
   const originalMessageLinkFormatted =
     isForward && originalMessageLink ? originalMessageLinkFormat.replace(/\{link\}/g, originalMessageLink) : "";
-  const pollAnswerFormat = config.poll_answer_format ?? "Answer {n}: `{text}`";
-  const pollAnswerPrefix = config.poll_answer_prefix ?? ", ";
-  const snapshot = data.message.data.message_snapshots?.[0]?.message as
-    | { poll?: { question?: { text?: string }; answers?: Array<{ text?: string }> } }
-    | undefined;
-  const poll = data.message.data.poll ?? snapshot?.poll;
-  const pollQuestion = sanitizePollText(poll?.question?.text ?? "");
 
   const emoteUrls = getCustomEmojiUrlsInMessage(data.message).slice(0, maxEmoteLinks);
   const wrap = (url: string) => (url ? `<${url}>` : "");
@@ -66,13 +57,7 @@ export async function logMessageDeleteAuto(
   const stickerUrls = getStickerUrlsFromMessage(data.message);
   const stickerLinks = stickerUrls.map((url) => `<${url}>`).join(stickerLinkSeparator);
 
-  const pollAnswersArr = Array.from(poll?.answers ?? [], (a) => a?.text ?? "").filter((t) => t !== "");
-  const pollAnswersJoined = pollAnswersArr
-    .map((text, i) =>
-      pollAnswerFormat.replace(/\{n\}/g, String(i + 1)).replace(/\{text\}/g, () => sanitizePollText(text)),
-    )
-    .join(pollAnswerSeparator);
-  const pollAnswersFormatted = pollAnswersArr.length ? pollAnswerPrefix + pollAnswersJoined : "";
+  const { pollQuestion, pollAnswers: pollAnswersFormatted } = getPollLogFieldsFromSavedMessage(data.message, config);
 
   return log(
     pluginData,

@@ -14,7 +14,7 @@ import { getMessageInfoEmbed } from "../functions/getMessageInfoEmbed.js";
 import { getRoleInfoEmbed } from "../functions/getRoleInfoEmbed.js";
 import { getServerInfoEmbed } from "../functions/getServerInfoEmbed.js";
 import { getSnowflakeInfoEmbed } from "../functions/getSnowflakeInfoEmbed.js";
-import { getUserInfoEmbed } from "../functions/getUserInfoEmbed.js";
+import { attachUserInfoCasesButtonCollector, prepareUserInfoCasesPayload } from "../functions/userInfoCasesButton.js";
 import { utilityCmd } from "../types.js";
 
 export const InfoCmd = utilityCmd({
@@ -66,9 +66,19 @@ export const InfoCmd = utilityCmd({
     if (userCfg.can_userinfo) {
       const user = await resolveUser(pluginData.client, value, "Utility:InfoCmd");
       if (user && userCfg.can_userinfo) {
-        const embed = await getUserInfoEmbed(pluginData, user.id, Boolean(args.compact));
-        if (embed) {
-          message.channel.send({ embeds: [embed] });
+        const payload = await prepareUserInfoCasesPayload(pluginData, user.id, Boolean(args.compact));
+        if (payload) {
+          const sent = await message.channel.send({ embeds: payload.embeds, components: payload.components });
+          if (payload.sessionId && payload.buttonRow) {
+            attachUserInfoCasesButtonCollector(
+              pluginData,
+              sent,
+              payload.sessionId,
+              payload.targetUserId,
+              message.author.id,
+              payload.buttonRow,
+            );
+          }
           return;
         }
       }
